@@ -346,7 +346,7 @@ export class GameHUD {
     ctx.arc(cx, cy, cx - 2, 0, Math.PI * 2);
     ctx.clip();
 
-    ctx.fillStyle = '#1b2430';
+    ctx.fillStyle = '#2d4e29';
     ctx.fillRect(0, 0, w, h);
 
     const toMap = (wx: number, wz: number): [number, number] => [
@@ -354,41 +354,59 @@ export class GameHUD {
       cy + (wz - snap.playerPos.z) * scale,
     ];
 
-    // Area 1 platform
+    // River canyon strip (#1f7a99)
+    const [rx, ry] = toMap(-60, -34);
+    ctx.fillStyle = '#1f7a99';
+    ctx.fillRect(rx, ry, 120 * scale, 16 * scale);
+
+    // Area 1 plateau (#4b5563)
     const [a1x, a1y] = toMap(-10, -18);
-    ctx.fillStyle = '#535e6d';
+    ctx.fillStyle = '#4b5563';
     ctx.fillRect(a1x, a1y, 20 * scale, 22 * scale);
 
-    // Area 3 forest plaza
+    // Area 3 forest clearing (#2d4e29) & stone plaza (#4b5563)
     const [a3x, a3y] = toMap(-16, -66);
-    ctx.fillStyle = '#3f633d';
+    ctx.fillStyle = '#2d4e29';
     ctx.fillRect(a3x, a3y, 32 * scale, 32 * scale);
+
+    const [px, py] = toMap(0, -51);
+    ctx.beginPath();
+    ctx.arc(px, py, 8.7 * scale, 0, Math.PI * 2);
+    ctx.fillStyle = '#4b5563';
+    ctx.fill();
+
+    // Stone paths (#6b553b)
+    const [p1x, p1y] = toMap(-2.8, -18);
+    ctx.fillStyle = '#6b553b';
+    ctx.fillRect(p1x, p1y, 5.6 * scale, 22 * scale);
+    const [p3x, p3y] = toMap(-2.8, -63);
+    ctx.fillRect(p3x, p3y, 5.6 * scale, 29 * scale);
 
     // Clear Gate marker
     const [gx, gy] = toMap(GAME_CONSTANTS.CLEAR_GATE_POS[0], GAME_CONSTANTS.CLEAR_GATE_POS[2]);
-    ctx.fillStyle = snap.goblinAlive ? '#e88e38' : '#00eaff';
+    ctx.fillStyle = snap.goblinAlive ? '#e88e38' : '#38bdf8';
     ctx.fillRect(gx - 5, gy - 3, 10, 6);
 
     // Wire anchor cyan dot
     const [wx, wy] = toMap(snap.wireAnchorPos.x, snap.wireAnchorPos.z);
     ctx.beginPath();
     ctx.arc(wx, wy, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#00eaff';
+    ctx.fillStyle = '#38bdf8';
     ctx.fill();
 
-    // Goblin red marker
+    // Goblin red marker (#ef4444)
     if (snap.goblinAlive) {
       const [ex, ey] = toMap(snap.goblinPos.x, snap.goblinPos.z);
       ctx.beginPath();
       ctx.arc(ex, ey, 5.5, 0, Math.PI * 2);
-      ctx.fillStyle = '#ff4438';
+      ctx.fillStyle = '#ef4444';
       ctx.fill();
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
     }
 
-    // Player directional arrow
+    // Player directional arrow (#38bdf8)
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(-snap.playerYaw);
@@ -398,7 +416,7 @@ export class GameHUD {
     ctx.lineTo(0, 3);
     ctx.lineTo(-6, 6);
     ctx.closePath();
-    ctx.fillStyle = '#62f5ff';
+    ctx.fillStyle = '#38bdf8';
     ctx.fill();
     ctx.lineWidth = 1.4;
     ctx.strokeStyle = '#06131f';

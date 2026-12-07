@@ -162,43 +162,81 @@ export class Step1Stage {
     const aImg = actx.createImageData(size, size);
     const rImg = rctx.createImageData(size, size);
 
-    const rows = 6;
-    const cols = 4;
-    const rowH = size / rows;
-    const colW = size / cols;
+    const grid = 6;
+    const cellSize = size / grid;
+    const seeds: Array<{ x: number; y: number; shade: number }> = [];
+    for (let gy = 0; gy < grid; gy++) {
+      for (let gx = 0; gx < grid; gx++) {
+        const jx = this.hash2D(gx * 13 + gy * 7, gy * 29 + 3);
+        const jy = this.hash2D(gx * 37 + 11, gy * 19 + gx * 5);
+        const shade = this.hash2D(gx * 17 + gy * 31, gy * 43 + 7);
+        seeds.push({
+          x: (gx + 0.18 + jx * 0.64) * cellSize,
+          y: (gy + 0.18 + jy * 0.64) * cellSize,
+          shade,
+        });
+      }
+    }
 
     for (let y = 0; y < size; y++) {
-      const row = Math.floor(y / rowH);
-      const localY = y - row * rowH;
-      const offsetX = (row % 2) * (colW * 0.5);
-
+      const cy = Math.floor(y / cellSize);
       for (let x = 0; x < size; x++) {
-        const sx = (x + offsetX) % size;
-        const col = Math.floor(sx / colW);
-        const localX = sx - col * colW;
+        const cx = Math.floor(x / cellSize);
+        let d1 = 1e9;
+        let d2 = 1e9;
+        let cellShade = 0.5;
 
-        const edgeDist = Math.min(localX, colW - localX, localY, rowH - localY);
-        const mortar = edgeDist < 1.8 ? 0.25 : Math.min(1, 0.25 + ((edgeDist - 1.8) / 5.5) * 0.75);
+        for (let oy = -1; oy <= 1; oy++) {
+          const ny = (cy + oy + grid) % grid;
+          for (let ox = -1; ox <= 1; ox++) {
+            const nx = (cx + ox + grid) % grid;
+            const s = seeds[ny * grid + nx];
+            let dx = Math.abs(x - s.x);
+            let dy = Math.abs(y - s.y);
+            if (dx > size * 0.5) dx = size - dx;
+            if (dy > size * 0.5) dy = size - dy;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < d1) {
+              d2 = d1;
+              d1 = dist;
+              cellShade = s.shade;
+            } else if (dist < d2) {
+              d2 = dist;
+            }
+          }
+        }
 
-        const blockSeed = this.hash2D(row * 17 + col, col * 31 + row);
         const grain = this.fbm(x * 0.045, y * 0.045, 4);
         const fine = this.fbm(x * 0.16, y * 0.16, 2);
-        const mossMask = Math.max(0, this.fbm(x * 0.025 + 11, y * 0.025 + 7, 3) - 0.52) * 2.2;
+        const edgeDist = (d2 - d1) * 0.5 + (fine - 0.5) * 1.4;
+        const isMortar = edgeDist < 1.0;
+        const mortar = isMortar ? 0.0 : Math.min(1, (edgeDist - 1.0) / 4.0);
+        const mossMask = Math.max(0, this.fbm(x * 0.025 + 11, y * 0.025 + 7, 3) - 0.50) * 2.2;
 
-        const hVal = mortar * (0.55 + grain * 0.35 + fine * 0.1) + (1 - mortar) * 0.18;
+        const hVal = mortar * (0.55 + grain * 0.35 + fine * 0.1) + (1 - mortar) * 0.16;
         height[y * size + x] = hVal;
 
-        const baseShade = (92 + blockSeed * 24 + grain * 24 + fine * 10) * (0.72 + 0.28 * mortar);
-        let r = baseShade * 0.96;
-        let g = baseShade * 0.99;
-        let b = baseShade * 1.03;
+        let r: number;
+        let g: number;
+        let b: number;
+        if (isMortar) {
+          // 1px mortar #3d454d
+          r = 61;
+          g = 69;
+          b = 77;
+        } else {
+          const baseShade = (90 + cellShade * 28 + grain * 24 + fine * 10) * (0.78 + 0.22 * mortar);
+          r = baseShade * 0.96;
+          g = baseShade * 0.99;
+          b = baseShade * 1.03;
+        }
 
-        // Blend natural moss into crevices and stone edges
-        const mossBlend = Math.min(0.68, mossMask + (1 - mortar) * 0.35 * mossMask);
+        // Blend natural moss (#4a6b38) into crevices and stone edges
+        const mossBlend = Math.min(0.72, mossMask + (1 - mortar) * 0.42 * mossMask);
         if (mossBlend > 0.01) {
-          r = r * (1 - mossBlend) + 66 * mossBlend;
-          g = g * (1 - mossBlend) + 102 * mossBlend;
-          b = b * (1 - mossBlend) + 54 * mossBlend;
+          r = r * (1 - mossBlend) + 74 * mossBlend;
+          g = g * (1 - mossBlend) + 107 * mossBlend;
+          b = b * (1 - mossBlend) + 56 * mossBlend;
         }
 
         const idx = (y * size + x) * 4;
@@ -609,33 +647,68 @@ export class Step1Stage {
     );
     this.group.add(skyDome);
 
-    // Bioluminescent cyan-violet grove in far right valley (01_home_screen.png)
+    // Bioluminescent cyan-violet grove + 12 glowing crystal trees in far right valley (01_home_screen.png)
     const groveMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: 0x2de8ff,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.42,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
     );
-    const groveGlow = new THREE.Mesh(this.trackGeo(new THREE.CircleGeometry(15, 24)), groveMat);
+    const groveGlow = new THREE.Mesh(this.trackGeo(new THREE.CircleGeometry(16, 24)), groveMat);
     groveGlow.rotation.x = -Math.PI / 2;
-    groveGlow.position.set(38, -17.4, -88);
+    groveGlow.position.set(36, -16.8, -82);
     this.group.add(groveGlow);
 
-    // Distant dark citadel silhouette on far horizon ridge (01_home_screen.png)
-    const castleMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x2b3648 }));
+    const crystalMatCyan = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.88,
+      }),
+    );
+    const crystalMatIndigo = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x818cf8,
+        transparent: true,
+        opacity: 0.85,
+      }),
+    );
+    const crystalTrunkMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x273549, roughness: 0.9 }));
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2 + (i % 3) * 0.28;
+      const dist = 3.5 + (i % 4) * 3.1;
+      const cx = 36 + Math.cos(ang) * dist;
+      const cz = -82 + Math.sin(ang) * dist;
+      const h = 4.0 + ((i * 7) % 5); // 4..8m
+      const trunk = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.18, 0.34, h * 0.48, 6)),
+        crystalTrunkMat,
+      );
+      trunk.position.set(cx, -16.5 + h * 0.24, cz);
+      const crown = new THREE.Mesh(
+        this.trackGeo(new THREE.OctahedronGeometry(h * 0.28, 0)),
+        i % 2 === 0 ? crystalMatCyan : crystalMatIndigo,
+      );
+      crown.scale.set(0.95, 1.55, 0.95);
+      crown.position.set(cx, -16.5 + h * 0.72, cz);
+      this.group.add(trunk, crown);
+    }
+
+    // Distant 36m dark citadel spires on far horizon ridge (#253042)
+    const castleMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x253042 }));
     const castleGroup = new THREE.Group();
-    castleGroup.position.set(46, -12, -142);
-    const mainKeep = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(10, 18, 8)), castleMat);
-    mainKeep.position.y = 9;
-    const mainSpire = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(4.5, 16, 5)), castleMat);
-    mainSpire.position.y = 25;
-    const towerL = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(2.8, 14, 5)), castleMat);
-    towerL.position.set(-7, 16, 1);
-    const towerR = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(2.8, 14, 5)), castleMat);
-    towerR.position.set(7, 16, -1);
+    castleGroup.position.set(48, -14, -138);
+    const mainKeep = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(11, 20, 9)), castleMat);
+    mainKeep.position.y = 10;
+    const mainSpire = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(4.8, 16, 6)), castleMat);
+    mainSpire.position.y = 28; // top = 36m
+    const towerL = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(3.0, 15, 6)), castleMat);
+    towerL.position.set(-7.5, 19.5, 1);
+    const towerR = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(3.0, 15, 6)), castleMat);
+    towerR.position.set(7.5, 19.5, -1);
     castleGroup.add(mainKeep, mainSpire, towerL, towerR);
     this.group.add(castleGroup);
 
@@ -695,12 +768,12 @@ export class Step1Stage {
     rightRidge.position.set(108, -22, -72);
     this.group.add(rightRidge);
 
-    // 3 Glowing Cyan Ancient Rune Rings in the sky (y = 25..45, z = -70..-110)
+    // 3 Glowing Cyan Ancient Rune Rings in the sky
     const ringTex = this.createRuneRingTexture();
     const skyRingConfigs: Array<{ pos: [number, number, number]; radius: number; tilt: number; speed: number }> = [
-      { pos: [13, 36, -74], radius: 13.5, tilt: 0.35, speed: 0.22 },
-      { pos: [16, 28, -90], radius: 10.5, tilt: 0.28, speed: -0.18 },
-      { pos: [19, 43, -106], radius: 8.2, tilt: 0.22, speed: 0.14 },
+      { pos: [18, 34, -76], radius: 14.0, tilt: 0.35, speed: 0.22 },
+      { pos: [22, 26, -94], radius: 10.5, tilt: 0.28, speed: -0.18 },
+      { pos: [26, 40, -112], radius: 8.0, tilt: 0.22, speed: 0.14 },
     ];
     for (let i = 0; i < skyRingConfigs.length; i++) {
       const cfg = skyRingConfigs[i];
@@ -729,20 +802,12 @@ export class Step1Stage {
 
   private buildArea1RuinCliff(): void {
     const stoneMaps = this.createStonePbrMaps(5, 6);
-    const stoneMat = this.trackMat(
+    const mossStoneMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: stoneMaps.map,
         normalMap: stoneMaps.normalMap,
         normalScale: new THREE.Vector2(0.85, 0.85),
         roughnessMap: stoneMaps.roughnessMap,
-        roughness: 0.92,
-        metalness: 0.05,
-      }),
-    );
-    const mossStoneMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        map: stoneMaps.map,
-        normalMap: stoneMaps.normalMap,
         color: 0xc2ccd4,
         roughness: 0.9,
         metalness: 0.05,
@@ -760,19 +825,15 @@ export class Step1Stage {
         roughness: 0.9,
       }),
     );
-
-    // Single 260x260 continuous terrain mesh (Area 1 cliff -> winding river ravine -> Area 3 forest -> dunes & valley)
-    this.buildContinuousTerrain();
-
-    // Flush stone courtyard inlay on Area 1 (y = 0.015, zero floating box)
-    const area1Inlay = new THREE.Mesh(
-      this.trackGeo(new THREE.PlaneGeometry(18.5, 20.8)),
-      stoneMat,
+    const vineMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x3f6e32,
+        roughness: 0.88,
+      }),
     );
-    area1Inlay.rotation.x = -Math.PI / 2;
-    area1Inlay.position.set(0, 0.015, -7.2);
-    area1Inlay.receiveShadow = true;
-    this.group.add(area1Inlay);
+
+    // Single 280x280 continuous terrain mesh (Area 1 cliff -> winding river ravine -> Area 3 forest -> dunes & valley)
+    this.buildContinuousTerrain();
 
     // Subtle carved rune inlay near starting spot
     const floorRuneMat = this.trackMat(
@@ -790,44 +851,59 @@ export class Step1Stage {
     floorRune.position.set(0, 0.028, -3.5);
     this.group.add(floorRune);
 
-    // Mossy broken ancient stone arch framing the left edge (matching 01_home_screen.png, clear of center path)
+    // Mossy broken ancient stone arch framing the left edge (5.2m H x 4.4m W x 1.8m D)
     const ruinCluster = new THREE.Group();
-    ruinCluster.position.set(-6.9, 0, -6.8);
-    ruinCluster.rotation.y = 0.42;
+    ruinCluster.position.set(-6.8, 0.0, -10.5);
+    ruinCluster.rotation.y = 0.36;
 
-    const plinthL = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.3, 0.45, 1.4)), mossStoneMat);
-    plinthL.position.set(-1.15, 0.225, 0);
-    plinthL.receiveShadow = true;
+    const wallL = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.35, 4.1, 1.8)), mossStoneMat);
+    wallL.position.set(-1.52, 2.05, 0);
+    wallL.castShadow = true;
+    wallL.receiveShadow = true;
 
-    const brokenColL = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.45, 0.54, 3.3, 8)), mossStoneMat);
-    brokenColL.position.set(-1.15, 2.05, 0);
-    brokenColL.castShadow = true;
-    brokenColL.receiveShadow = true;
+    const wallR = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.35, 3.4, 1.8)), mossStoneMat);
+    wallR.position.set(1.52, 1.7, 0);
+    wallR.castShadow = true;
+    wallR.receiveShadow = true;
 
-    const brokenColR = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.42, 0.52, 2.7, 8)), mossStoneMat);
-    brokenColR.position.set(1.15, 1.35, 0);
-    brokenColR.castShadow = true;
-    brokenColR.receiveShadow = true;
+    const lintel = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.4, 0.95, 1.75)), mossStoneMat);
+    lintel.position.set(-0.08, 4.42, 0);
+    lintel.rotation.z = 0.11;
+    lintel.castShadow = true;
+    lintel.receiveShadow = true;
 
-    const archLintel = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.2, 0.72, 1.25)), mossStoneMat);
-    archLintel.position.set(-0.15, 3.62, 0);
-    archLintel.rotation.z = 0.08;
-    archLintel.castShadow = true;
+    const capStone = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.1, 0.65, 1.5)), mossStoneMat);
+    capStone.position.set(-0.85, 4.92, 0.05);
+    capStone.rotation.z = 0.06;
+    capStone.castShadow = true;
 
     const ruinMossGeo = this.createFoliageClusterGeo(77);
     const ruinMoss1 = new THREE.Mesh(ruinMossGeo, mossMat);
-    ruinMoss1.position.set(-0.85, 4.02, 0.08);
-    ruinMoss1.scale.set(0.85, 0.28, 0.65);
+    ruinMoss1.position.set(-1.1, 5.15, 0.12);
+    ruinMoss1.scale.set(1.05, 0.32, 0.78);
     const ruinMoss2 = new THREE.Mesh(ruinMossGeo, mossMat);
-    ruinMoss2.position.set(0.55, 3.85, -0.08);
-    ruinMoss2.scale.set(0.6, 0.22, 0.55);
-    const ruinRock1 = new THREE.Mesh(this.trackGeo(new THREE.DodecahedronGeometry(0.58, 0)), cliffRockMat);
-    ruinRock1.position.set(-1.95, 0.25, 0.85);
-    ruinRock1.scale.set(1.2, 0.65, 1.0);
+    ruinMoss2.position.set(1.0, 3.72, -0.1);
+    ruinMoss2.scale.set(0.75, 0.28, 0.68);
 
-    ruinCluster.add(plinthL, brokenColL, brokenColR, archLintel, ruinMoss1, ruinMoss2, ruinRock1);
+    // Hanging vines (#3f6e32)
+    for (let v = 0; v < 5; v++) {
+      const vh = 1.1 + (v % 3) * 0.55;
+      const vine = new THREE.Mesh(
+        this.trackGeo(new THREE.CylinderGeometry(0.035, 0.015, vh, 5)),
+        vineMat,
+      );
+      vine.position.set(-1.25 + v * 0.62, 4.05 - vh * 0.5, 0.72 * (v % 2 === 0 ? 1 : -1));
+      vine.rotation.z = (v % 2 === 0 ? 1 : -1) * 0.08;
+      ruinCluster.add(vine);
+    }
+
+    const ruinRock1 = new THREE.Mesh(this.trackGeo(new THREE.DodecahedronGeometry(0.62, 0)), cliffRockMat);
+    ruinRock1.position.set(-2.1, 0.28, 0.85);
+    ruinRock1.scale.set(1.25, 0.68, 1.0);
+
+    ruinCluster.add(wallL, wallR, lintel, capStone, ruinMoss1, ruinMoss2, ruinRock1);
     this.group.add(ruinCluster);
-    this.aabbColliders.push({ minX: -8.6, maxX: -5.2, minZ: -8.4, maxZ: -5.2 });
+    this.aabbColliders.push({ minX: -9.0, maxX: -4.6, minZ: -11.4, maxZ: -9.6 });
 
     // Invisible safety boundary colliders around Area 1 (keeps right/front cliff vista wide open)
     const safetyBounds: Array<[number, number, number, number]> = [
@@ -861,58 +937,85 @@ export class Step1Stage {
     }
   }
 
+  private smoothstep(edge0: number, edge1: number, x: number): number {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  }
+
   private sampleTerrainVisualHeight(x: number, z: number): number {
     const noise = (this.fbm(x * 0.055 + 5, z * 0.055 + 13, 4) - 0.5) * 3.0;
 
-    // Area 1 plateau (x: -10..10, z: +4..-18) -> drops to deep valley (-18) outside
+    // Area 1 plateau (z: +4..-18, half-width 10 + sin(z*0.35)*1.4)
     if (z <= 4.5 && z >= -18.0) {
-      const dx = Math.max(0, Math.abs(x) - 10.0);
+      const w1 = 10.0 + Math.sin(z * 0.35) * 1.4;
+      const dx = Math.max(0, Math.abs(x) - w1);
       if (dx === 0 && z <= 4.0) return 0.0;
-      const slope = Math.min(1, dx / 9.5);
-      return -18.0 * Math.pow(slope, 1.1) + noise * slope;
+      const slope = this.smoothstep(0, 10, dx);
+      return -18.0 * slope + noise * slope;
     }
 
-    // Area 2 canyon (z: -18..-34) -> drops steeply into y = -18 river valley
+    // Area 2 canyon (z: -18..-34) -> drops into y = -18.0 river valley
     if (z < -18.0 && z > -34.0) {
       const distEdge = Math.min(Math.abs(z + 18.0), Math.abs(z + 34.0));
-      const t = Math.min(1, distEdge / 3.8);
-      const base = -18.0 * (1 - Math.pow(1 - t, 2));
-      return base + noise * 0.65;
+      const t = this.smoothstep(0, 3.6, distEdge);
+      const riverValley = -18.0 + this.fbm(x * 0.06, z * 0.06, 3) * 1.4;
+      return riverValley * t;
     }
 
-    // Area 3 forest plaza (x: -16..16, z: -34..-66) -> surrounded by gentle earthen slopes
+    // Area 3 forest plaza (z: -34..-66, half-width 16 + sin(z*0.25)*1.6)
     if (z <= -34.0 && z >= -66.5) {
-      const dx = Math.max(0, Math.abs(x) - 16.0);
+      const w3 = 16.0 + Math.sin(z * 0.25) * 1.6;
+      const dx = Math.max(0, Math.abs(x) - w3);
       if (dx === 0) return 0.0;
-      const slope = Math.min(1, dx / 12.0);
-      return -17.5 * slope + noise * slope;
+      // Keep right crystal grove/river vista low (x > 26, z < -70 handled below; also slope down toward river on far right)
+      if (x > 24) {
+        const drop = this.smoothstep(0, 14, x - w3);
+        return -17.0 * drop + noise * drop;
+      }
+      // Surround Area 3 with natural hills/banks rising y = +3.5..+12.0
+      const bank = this.smoothstep(0, 14, dx);
+      const hillH = 3.5 + this.fbm(x * 0.04, z * 0.04, 3) * 8.5;
+      return hillH * bank;
     }
 
-    // Distant vista: continuous valley floor at y = -18 with subtle rolling hills
+    // Distant vista (z < -66.5)
     if (z < -66.5) {
-      const dz = Math.min(1, (-66.5 - z) / 14.0);
-      const hillRise = Math.abs(x) < 22 ? (1 - dz) * 0.0 + dz * -16.5 : -17.5;
-      return hillRise + noise * 1.1;
+      // Keep x > 26, z < -70 low (-16.5..-18) for crystal grove & river vista
+      if (x > 26 && z < -70) {
+        return -17.2 + this.fbm(x * 0.05, z * 0.05, 3) * 1.2;
+      }
+      const dz = this.smoothstep(0, 18, -66.5 - z);
+      if (Math.abs(x) < 20) {
+        // Gentle rise behind Clear Gate then drop to far valley
+        const bank = dz < 0.45 ? (dz / 0.45) * 4.5 : 4.5 * (1 - (dz - 0.45) / 0.55) - 16.5 * ((dz - 0.45) / 0.55);
+        return bank + noise * 0.9;
+      }
+      if (x > 0) {
+        const rightDrop = this.smoothstep(16, 28, x);
+        return (6.0 * (1 - rightDrop) + -17.2 * rightDrop) + noise * 1.0;
+      }
+      return -17.0 + noise * 1.2;
     }
 
-    const backDz = Math.min(1, (z - 4.5) / 12.0);
+    const backDz = this.smoothstep(0, 12, z - 4.5);
     return -18.0 * backDz + noise * backDz;
   }
 
   private buildContinuousTerrain(): void {
-    const width = 260;
-    const depth = 260;
-    const segX = 128;
-    const segZ = 128;
+    const width = 280;
+    const depth = 280;
+    const segX = 140;
+    const segZ = 140;
     const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
     geo.rotateX(-Math.PI / 2);
-    // Center around z = -55 so it spans z = +75 to z = -185
-    geo.translate(0, 0, -55);
+    // Center at (0, 0, -60)
+    geo.translate(0, 0, -60);
 
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
     const turfColor = new THREE.Color(0x416c36);
     const dirtColor = new THREE.Color(0x63523d);
+    const stonePathColor = new THREE.Color(0x6f7368);
     const cliffColor = new THREE.Color(0x4a525d);
     const riverBedColor = new THREE.Color(0x28434e);
     const desertColor = new THREE.Color(0xa6895b);
@@ -924,7 +1027,11 @@ export class Step1Stage {
       const y = this.sampleTerrainVisualHeight(x, z);
       pos.setY(i, y);
 
-      if (y < -15.5) {
+      const pathNoise = (this.fbm(x * 0.14 + 3, z * 0.14 + 9, 3) - 0.5) * 1.8;
+      const onPlayablePlateau = ((z <= 4.0 && z >= -18.0) || (z <= -34.0 && z >= -65.0)) && Math.abs(y) < 0.8;
+      const pathDist = Math.abs(x) - (3.4 + pathNoise);
+
+      if (y < -15.0) {
         // Distant desert dunes on far left (-X, -Z) matching 01_home_screen.png
         if (x < -22 && z < -55) {
           tmp.copy(desertColor).lerp(turfColor, 0.2);
@@ -934,8 +1041,14 @@ export class Step1Stage {
           const blend = this.fbm(x * 0.06, z * 0.06, 3);
           tmp.copy(turfColor).lerp(dirtColor, Math.max(0, (0.45 - blend) * 1.1));
         }
-      } else if (y < -1.2 || (z >= -18.5 && z <= 4.5 && Math.abs(x) > 9.6)) {
+      } else if (y < -1.2) {
         tmp.copy(cliffColor).lerp(dirtColor, 0.28);
+      } else if (onPlayablePlateau && pathDist < 1.5) {
+        // Natural vertex-blended stone path along |x| < 3.4 + noise
+        const pathFactor = 1 - this.smoothstep(-0.6, 1.5, pathDist);
+        const blend = this.fbm(x * 0.12, z * 0.12, 3);
+        tmp.copy(turfColor).lerp(dirtColor, Math.max(0, (0.48 - blend) * 1.2));
+        tmp.lerp(stonePathColor, pathFactor * 0.88);
       } else {
         const blend = this.fbm(x * 0.12, z * 0.12, 3);
         tmp.copy(turfColor).lerp(dirtColor, Math.max(0, (0.48 - blend) * 1.4));
@@ -949,7 +1062,7 @@ export class Step1Stage {
     geo.computeVertexNormals();
     this.trackGeo(geo);
 
-    const grassMaps = this.createGrassPbrMaps(26, 26);
+    const grassMaps = this.createGrassPbrMaps(28, 28);
     const terrainMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: grassMaps.map,
@@ -968,22 +1081,22 @@ export class Step1Stage {
   }
 
   private buildArea2WireCanyon(): void {
-    // Winding blue river through the canyon & downstream valley (matching 01_home_screen.png)
+    // Winding blue river through the canyon & downstream valley (y = -15.5, halfWidth = 10.0)
     const riverPoints = [
-      new THREE.Vector3(-120, -17.1, -25),
-      new THREE.Vector3(-45, -17.1, -26),
-      new THREE.Vector3(0, -17.1, -26),
-      new THREE.Vector3(28, -17.1, -29),
-      new THREE.Vector3(46, -17.1, -55),
-      new THREE.Vector3(34, -17.1, -92),
-      new THREE.Vector3(58, -17.1, -135),
+      new THREE.Vector3(-120, -15.5, -26),
+      new THREE.Vector3(-45, -15.5, -26),
+      new THREE.Vector3(0, -15.5, -26),
+      new THREE.Vector3(28, -15.5, -32),
+      new THREE.Vector3(44, -15.5, -60),
+      new THREE.Vector3(42, -15.5, -95),
+      new THREE.Vector3(58, -15.5, -135),
     ];
     const curve = new THREE.CatmullRomCurve3(riverPoints);
     const segments = 64;
     const riverGeo = new THREE.BufferGeometry();
     const rVerts: number[] = [];
     const rIndices: number[] = [];
-    const halfWidth = 6.5;
+    const halfWidth = 10.0;
 
     for (let i = 0; i <= segments; i++) {
       const t = i / segments;
@@ -1004,13 +1117,14 @@ export class Step1Stage {
 
     const riverMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x268cb3,
-        emissive: 0x0d3d52,
-        emissiveIntensity: 0.4,
-        roughness: 0.16,
-        metalness: 0.28,
+        color: 0x1fa2cc,
+        emissive: 0x0a4a66,
+        emissiveIntensity: 0.45,
+        roughness: 0.15,
+        metalness: 0.25,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
       }),
     );
     const riverMesh = new THREE.Mesh(riverGeo, riverMat);
@@ -1120,13 +1234,7 @@ export class Step1Stage {
       }),
     );
 
-    // Flush weathered stone road & arena plaza inlays (y = 0.015)
-    const plazaPath = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(6.8, 28)), pathMat);
-    plazaPath.rotation.x = -Math.PI / 2;
-    plazaPath.position.set(0, 0.015, -49);
-    plazaPath.receiveShadow = true;
-    this.group.add(plazaPath);
-
+    // Flush weathered stone arena plaza circle (y = 0.018; stone path is vertex-blended on terrain)
     const plazaCircle = new THREE.Mesh(
       this.trackGeo(new THREE.CircleGeometry(8.7, 28)),
       pathMat,
@@ -1135,6 +1243,34 @@ export class Step1Stage {
     plazaCircle.position.set(0, 0.018, -51);
     plazaCircle.receiveShadow = true;
     this.group.add(plazaCircle);
+
+    // 6 soft additive sunbeam shafts filtering through Area 3 canopy
+    const sunbeamMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xfff4cc,
+        transparent: true,
+        opacity: 0.11,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const sunbeamGeo = this.trackGeo(new THREE.PlaneGeometry(3.5, 16.0));
+    const sunbeamCoords: Array<[number, number, number]> = [
+      [-6.5, -40.5, 0.2],
+      [7.2, -43.0, -0.3],
+      [-8.0, -49.5, 0.45],
+      [8.5, -52.0, -0.2],
+      [-5.5, -57.5, 0.15],
+      [6.5, -59.5, -0.35],
+    ];
+    for (const [sx, sz, ry] of sunbeamCoords) {
+      const beam = new THREE.Mesh(sunbeamGeo, sunbeamMat);
+      beam.position.set(sx, 7.5, sz);
+      beam.rotation.z = -0.42;
+      beam.rotation.y = ry;
+      this.group.add(beam);
+    }
 
     // Perimeter invisible barrier walls along Area 3 edges (keeping bridge entry z=-34 open)
     this.aabbColliders.push(
@@ -1145,18 +1281,30 @@ export class Step1Stage {
       { minX: 4.2, maxX: 16.2, minZ: -34.6, maxZ: -33.4 },
     );
 
-    // Organic multi-branched trees with layered asymmetric foliage clusters (NO ball trees)
+    // 22 large organic multi-branched trees (height 9.0m..13.5m, z: -36..-64, |x|: 5.5..15.0)
     const treePositions: Array<[number, number, number]> = [
-      [-12.8, -37.5, 1.08],
-      [12.8, -37.5, 1.02],
-      [-13.4, -44.0, 1.24],
-      [13.4, -44.5, 1.15],
-      [-13.0, -52.0, 1.28],
-      [13.2, -52.5, 1.2],
-      [-12.6, -59.5, 1.15],
-      [12.6, -59.5, 1.24],
-      [-7.8, -63.8, 1.1],
-      [7.8, -63.8, 1.12],
+      [-12.2, -36.5, 1.44],
+      [12.4, -36.8, 1.48],
+      [-7.2, -38.5, 1.56],
+      [7.5, -39.0, 1.52],
+      [-14.2, -41.5, 1.82],
+      [14.0, -42.0, 1.76],
+      [-10.8, -44.2, 1.65],
+      [11.0, -44.8, 1.7],
+      [-14.6, -47.5, 1.94],
+      [14.5, -48.0, 1.88],
+      [-11.6, -50.8, 1.72],
+      [11.8, -51.2, 1.78],
+      [-14.8, -54.0, 2.02],
+      [14.6, -54.5, 1.96],
+      [-11.4, -56.8, 1.68],
+      [11.6, -57.2, 1.74],
+      [-13.8, -60.0, 1.86],
+      [13.8, -60.2, 1.9],
+      [-8.6, -61.8, 1.58],
+      [8.8, -62.0, 1.62],
+      [-5.8, -63.8, 1.42],
+      [5.9, -63.8, 1.46],
     ];
     for (let i = 0; i < treePositions.length; i++) {
       const [tx, tz, sc] = treePositions[i];
@@ -1290,7 +1438,7 @@ export class Step1Stage {
       new THREE.MeshBasicMaterial({
         map: vortexTex,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.55,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
@@ -1589,8 +1737,8 @@ export class Step1Stage {
 
     // Prevent passing through Clear Gate while sealed
     if (!this.gateOpen) {
-      const gxMin = -2.2;
-      const gxMax = 2.2;
+      const gxMin = -3.0;
+      const gxMax = 3.0;
       const gzMin = -63.6;
       const gzMax = -62.4;
       const cx = Math.max(gxMin, Math.min(pos.x, gxMax));

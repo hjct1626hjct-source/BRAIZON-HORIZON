@@ -628,11 +628,11 @@ export class GameApp {
       this.hudUI.showToast('チェックポイント保存：森の遺跡広場');
     }
 
-    // Optional Clear Gate re-trigger when walking into portal in Free Roam (only after leaving gate once)
+    // Optional Clear Gate re-trigger when walking into portal in Free Roam (only after walking past z > -59)
     if (this.goblin.state === 'DEAD') {
       const insideGate = this.stage.isInsideClearGate(this.player.position);
       if (this.waitForGateExitInFreeRoam) {
-        if (!insideGate) {
+        if (this.player.position.z > -59) {
           this.waitForGateExitInFreeRoam = false;
         }
       } else if (insideGate) {
@@ -646,10 +646,13 @@ export class GameApp {
 
     // Update HUD
     const goblinAlive = this.goblin.state !== 'DEAD';
+    const parryHint = this.input.isTouchDevice()
+      ? 'Parryボタンでジャストパリィ'
+      : '右クリック / Q でジャストパリィ';
     const objectiveText = !goblinAlive
       ? 'クリアゲートが開いた！（奥の青い光へ進むか自由に探索）'
       : this.player.position.z < -34
-        ? '目標: ゴブリンを倒せ（右クリック / Q でジャストパリィ）'
+        ? `目標: ゴブリンを倒せ（${parryHint}）`
         : '目標: ワイヤーで谷を渡り、ゴブリンを倒せ';
 
     this.hudUI.update(realDt, {

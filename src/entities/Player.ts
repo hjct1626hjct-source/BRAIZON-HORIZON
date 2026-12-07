@@ -133,26 +133,26 @@ export class Player {
     this.shadowBlob.position.y = 0.025;
     this.group.add(this.shadowBlob);
 
-    // Compact brass-ring & translucent cyan mini-orb near left shoulder
+    // Mini-orb near left shoulder: brass ring (0.11m, #d4a857) + cyan core (0.075m, #3ef0ff)
     this.wispGroup = new THREE.Group();
-    this.wispGroup.position.set(-0.54, 1.54, 0.12);
-    const coreGeo = new THREE.SphereGeometry(0.032, 12, 10);
+    this.wispGroup.position.set(-0.55, 1.55, 0.12);
+    const coreGeo = new THREE.SphereGeometry(0.075, 14, 12);
     const coreMat = new THREE.MeshBasicMaterial({
       color: 0x3ef0ff,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const brassRingGeo = new THREE.TorusGeometry(0.068, 0.006, 6, 24);
+    const brassRingGeo = new THREE.TorusGeometry(0.11, 0.011, 8, 28);
     const brassRingMat = new THREE.MeshStandardMaterial({
       color: 0xd4a857,
-      metalness: 0.75,
-      roughness: 0.3,
+      metalness: 0.78,
+      roughness: 0.28,
     });
-    const cyanRingGeo = new THREE.TorusGeometry(0.052, 0.005, 6, 24);
+    const cyanRingGeo = new THREE.TorusGeometry(0.088, 0.006, 6, 24);
     const cyanRingMat = new THREE.MeshBasicMaterial({
-      color: 0x72f6ff,
+      color: 0x3ef0ff,
       transparent: true,
       opacity: 0.55,
       blending: THREE.AdditiveBlending,
@@ -168,12 +168,12 @@ export class Player {
     this.wispGroup.add(coreMesh, this.wispRing1, this.wispRing2);
     this.group.add(this.wispGroup);
 
-    // Sleek Crescent Blade-Tip Slash Trail (no pizza-slice flat disc)
+    // Sleek Crescent Blade-Tip Slash Trail (radius 1.35m, arc width 0.26m, #38f2ff)
     const slashTex = this.createSlashTrailTexture();
-    const slashGeo = new THREE.PlaneGeometry(2.2, 2.2);
+    const slashGeo = new THREE.RingGeometry(1.09, 1.35, 32, 1, -Math.PI * 0.42, Math.PI * 0.84);
     this.slashArcMat = new THREE.MeshBasicMaterial({
       map: slashTex,
-      color: 0x52f4ff,
+      color: 0x38f2ff,
       transparent: true,
       opacity: 0,
       alphaTest: 0.02,
@@ -184,7 +184,7 @@ export class Player {
     this.ownedGeos.push(slashGeo);
     this.ownedMats.push(this.slashArcMat);
     this.slashArcMesh = new THREE.Mesh(slashGeo, this.slashArcMat);
-    this.slashArcMesh.position.set(0, 1.15, -0.68);
+    this.slashArcMesh.position.set(0, 1.15, -0.85);
     this.slashArcMesh.visible = false;
     this.group.add(this.slashArcMesh);
 
@@ -230,6 +230,9 @@ export class Player {
     this.position.set(...GAME_CONSTANTS.PLAYER_START_POS);
     this.lastSafeGroundPos.set(...GAME_CONSTANTS.AREA1_SAFE_POS);
     this.resetCommonState();
+    this.facingYaw = GAME_CONSTANTS.TITLE_PLAYER_YAW;
+    this.cameraYaw = 0;
+    this.syncTransform();
   }
 
   resetAtArea3Checkpoint(): void {
@@ -743,24 +746,24 @@ export class Player {
     this.attackTimer = this.attackDuration;
     this.comboResetTimer = 0.95;
     this.currentAttackHitId += 1;
-    this.slashAnimTimer = 0.18;
+    this.slashAnimTimer = 0.16;
 
     // Soft target assist toward nearby Goblin
     if (enemyPos && this.position.distanceTo(enemyPos) < 5.5) {
       this.facingYaw = Math.atan2(-(enemyPos.x - this.position.x), -(enemyPos.z - this.position.z));
     }
 
-    // Configure diagonal 3D crescent blade-tip trail for 1st / 2nd / 3rd hit
+    // Configure crescent slash arc (y=1.15, z=-0.85, rotZ = -0.45 / +0.45 / 0)
     this.slashArcMesh.visible = true;
     if (this.comboStep === 0) {
-      this.slashArcMesh.rotation.set(-0.85, 0.25, 0.55);
+      this.slashArcMesh.rotation.set(-Math.PI * 0.48, 0, -0.45);
       this.slashArcMesh.scale.set(1.0, 1.0, 1.0);
     } else if (this.comboStep === 1) {
-      this.slashArcMesh.rotation.set(-0.85, -0.25, -0.55);
-      this.slashArcMesh.scale.set(-1.0, 1.0, 1.0);
+      this.slashArcMesh.rotation.set(-Math.PI * 0.48, 0, 0.45);
+      this.slashArcMesh.scale.set(1.0, 1.0, 1.0);
     } else {
-      this.slashArcMesh.rotation.set(-1.25, 0, 0.22);
-      this.slashArcMesh.scale.set(1.22, 1.22, 1.22);
+      this.slashArcMesh.rotation.set(-Math.PI * 0.48, 0, 0);
+      this.slashArcMesh.scale.set(1.18, 1.18, 1.18);
     }
 
     this.callbacks.onAttackSwing(this.comboStep);
@@ -772,21 +775,20 @@ export class Player {
   private updateProceduralVisuals(dt: number, moveSpeedNorm: number, dashing: boolean): void {
     if (this.mixer) this.mixer.update(dt);
 
-    // Floating cyan companion orb with dual rotating rings
+    // Floating cyan companion orb at (-0.55, 1.55, 0.12)
     this.wispGroup.position.set(
-      -0.54 + Math.sin(this.animTime * 2.2) * 0.04,
-      1.54 + Math.sin(this.animTime * 3.1) * 0.06,
-      0.12 + Math.cos(this.animTime * 1.9) * 0.04,
+      -0.55 + Math.sin(this.animTime * 2.2) * 0.035,
+      1.55 + Math.sin(this.animTime * 3.1) * 0.055,
+      0.12 + Math.cos(this.animTime * 1.9) * 0.035,
     );
     this.wispRing1.rotation.z += dt * 2.0;
     this.wispRing2.rotation.x -= dt * 2.5;
 
-    // Sharp crescent slash trail fade
+    // Sharp crescent slash trail fade (0.16s)
     if (this.slashAnimTimer > 0) {
       this.slashAnimTimer = Math.max(0, this.slashAnimTimer - dt);
-      const p = this.slashAnimTimer / 0.18;
-      this.slashArcMat.opacity = p * 0.88;
-      this.slashArcMesh.rotation.z += (this.comboStep === 1 ? -1 : 1) * dt * 8.5;
+      const p = this.slashAnimTimer / 0.16;
+      this.slashArcMat.opacity = p * 0.9;
       if (this.slashAnimTimer === 0) this.slashArcMesh.visible = false;
     }
 

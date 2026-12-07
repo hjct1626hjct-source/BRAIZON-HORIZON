@@ -99,7 +99,7 @@ export const GAME_CONSTANTS = {
   GOBLIN_RECOVER_SEC: 0.85,
 
   // Stage Coordinates (-Z forward, +Y up)
-  PLAYER_START_POS: [0, 0, -2] as const,
+  PLAYER_START_POS: [0.0, 0.0, -14.8] as const,
   AREA1_SAFE_POS: [0, 0, -15] as const,
   AREA3_SAFE_POS: [0, 0, -37] as const,
   AREA3_CHECKPOINT_Z: -36,
@@ -107,8 +107,9 @@ export const GAME_CONSTANTS = {
   GOBLIN_SPAWN_POS: [0, 0, -52] as const,
   CLEAR_GATE_POS: [0, 0, -63] as const,
 
-  // Camera
-  TITLE_CAM_POS: [-4.6, 2.35, 3.6] as const,
-  TITLE_CAM_LOOK: [2.4, 1.35, -18] as const,
+  // Camera & Title Pose
+  TITLE_PLAYER_YAW: -0.38,
+  TITLE_CAM_POS: [-4.4, 2.8, 3.4] as const,
+  TITLE_CAM_LOOK: [12.0, -2.5, -46.0] as const,
   TITLE_TRANSITION_SEC: 1.0,
 } as const;
