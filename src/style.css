@@ -38,7 +38,11 @@ html,
 body,
 #app,
 canvas,
-button {
+button,
+.game-hud,
+.game-hud *,
+.title-screen,
+.title-screen * {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -143,6 +147,70 @@ canvas.game-canvas {
 }
 
 /* ==================== TITLE SCREEN ==================== */
+
+.title-bg-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: #0b1422;
+}
+
+.title-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  transform: scale(1.03);
+  animation: titleBgBreath 18s ease-in-out infinite alternate;
+}
+
+@keyframes titleBgBreath {
+  0% { transform: scale(1.02) translate(0, 0); }
+  100% { transform: scale(1.07) translate(-0.8%, -0.5%); }
+}
+
+.title-bg-vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 16, 30, 0.28) 0%,
+    rgba(8, 16, 30, 0.02) 34%,
+    rgba(8, 16, 30, 0.04) 68%,
+    rgba(6, 12, 22, 0.52) 100%
+  );
+}
+
+.title-bg-particles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.title-bg-particles span {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #bffbff 0%, rgba(0, 234, 255, 0.6) 45%, rgba(0, 234, 255, 0) 75%);
+  opacity: 0.7;
+  animation: titleMoteFloat 7s ease-in-out infinite;
+}
+.title-bg-particles span:nth-child(1) { left: 18%; top: 72%; animation-delay: 0s; animation-duration: 6.5s; }
+.title-bg-particles span:nth-child(2) { left: 36%; top: 55%; animation-delay: 1.2s; animation-duration: 8.2s; }
+.title-bg-particles span:nth-child(3) { left: 54%; top: 68%; animation-delay: 2.1s; animation-duration: 7.4s; }
+.title-bg-particles span:nth-child(4) { left: 72%; top: 38%; animation-delay: 0.7s; animation-duration: 9.0s; }
+.title-bg-particles span:nth-child(5) { left: 82%; top: 62%; animation-delay: 1.9s; animation-duration: 6.8s; }
+.title-bg-particles span:nth-child(6) { left: 28%; top: 34%; animation-delay: 3.1s; animation-duration: 8.6s; }
+
+@keyframes titleMoteFloat {
+  0% { transform: translateY(14px) scale(0.8); opacity: 0.15; }
+  50% { transform: translateY(-22px) scale(1.25); opacity: 0.85; }
+  100% { transform: translateY(-46px) scale(0.75); opacity: 0.1; }
+}
+
 .title-screen {
   position: fixed;
   inset: 0;

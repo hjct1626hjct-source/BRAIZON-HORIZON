@@ -103,7 +103,7 @@ export class GameApp {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.className = 'game-canvas';
@@ -111,7 +111,7 @@ export class GameApp {
 
     // Scene & Camera
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x98c9e4, 0.0055);
+    this.scene.fog = new THREE.FogExp2(0xa6d4eb, 0.0046);
 
     this.camera = new THREE.PerspectiveCamera(
       55,
@@ -130,10 +130,10 @@ export class GameApp {
     pmrem.dispose();
 
     // Strictly 1 HemisphereLight + 1 DirectionalLight
-    this.hemiLight = new THREE.HemisphereLight(0xbbe4ff, 0x3b4d38, 1.05);
+    this.hemiLight = new THREE.HemisphereLight(0xc6eaff, 0x4b5f3a, 1.12);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xfff1d6, 2.1);
+    this.dirLight = new THREE.DirectionalLight(0xfff3d4, 2.3);
     this.dirLight.position.set(14, 26, 10);
     this.dirLight.target.position.set(0, 0, -4);
     this.dirLight.castShadow = true;

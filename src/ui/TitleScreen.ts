@@ -21,6 +21,13 @@ export class TitleScreen {
     this.element = document.createElement('div');
     this.element.className = 'title-screen hidden';
     this.element.innerHTML = `
+      <div class="title-bg-layer" aria-hidden="true">
+        <img class="title-bg-img" src="./ui/title_bg.png" alt="" />
+        <div class="title-bg-vignette"></div>
+        <div class="title-bg-particles">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
       <div class="title-top-row">
         <button type="button" class="round-ui-btn" id="title-settings-btn" aria-label="Settings">
           ${GEAR_SVG}

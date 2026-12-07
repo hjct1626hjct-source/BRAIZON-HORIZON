@@ -63,12 +63,23 @@ export class GoblinEnemy {
       action.play();
     }
 
-    // Ground contact shadow blob
-    const blobGeo = new THREE.CircleGeometry(0.54, 18);
+    // Soft radial-gradient ground contact shadow
+    const blobGeo = new THREE.PlaneGeometry(1.25, 1.25);
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = 128;
+    shadowCanvas.height = 128;
+    const sctx = shadowCanvas.getContext('2d')!;
+    const sg = sctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+    sg.addColorStop(0.0, 'rgba(6, 12, 10, 0.48)');
+    sg.addColorStop(0.5, 'rgba(6, 12, 10, 0.22)');
+    sg.addColorStop(1.0, 'rgba(6, 12, 10, 0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 128, 128);
+    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
     const blobMat = new THREE.MeshBasicMaterial({
-      color: 0x05080d,
+      map: shadowTex,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.9,
       depthWrite: false,
     });
     this.ownedGeos.push(blobGeo);
@@ -397,6 +408,7 @@ export class GoblinEnemy {
         this.position.z += sep.z * push;
         player.position.x -= sep.x * push;
         player.position.z -= sep.z * push;
+        stage.resolveHorizontalCollisions(player.position, GAME_CONSTANTS.PLAYER_RADIUS);
       }
     }
 

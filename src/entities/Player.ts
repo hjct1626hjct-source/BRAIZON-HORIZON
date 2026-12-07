@@ -28,7 +28,7 @@ export class Player {
   readonly group: THREE.Group;
   private bodyPivot: THREE.Group;
   private weaponAnchor?: THREE.Object3D;
-  private swordDefaultPos = new THREE.Vector3(0.34, 1.02, -0.02);
+  private swordDefaultPos = new THREE.Vector3(0.315, 0.785, -0.085);
   private swordDefaultRot = new THREE.Euler(0, 0, 0);
 
   private mixer: THREE.AnimationMixer | null = null;
@@ -118,12 +118,23 @@ export class Player {
       action.play();
     }
 
-    // Ground contact shadow blob
-    const blobGeo = new THREE.CircleGeometry(0.48, 20);
+    // Soft radial-gradient ground contact shadow (no hard black disc edge)
+    const blobGeo = new THREE.PlaneGeometry(1.15, 1.15);
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = 128;
+    shadowCanvas.height = 128;
+    const sctx = shadowCanvas.getContext('2d')!;
+    const sg = sctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+    sg.addColorStop(0.0, 'rgba(6, 12, 10, 0.46)');
+    sg.addColorStop(0.48, 'rgba(6, 12, 10, 0.22)');
+    sg.addColorStop(1.0, 'rgba(6, 12, 10, 0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 128, 128);
+    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
     const blobMat = new THREE.MeshBasicMaterial({
-      color: 0x05080d,
+      map: shadowTex,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.9,
       depthWrite: false,
     });
     this.ownedGeos.push(blobGeo);
@@ -870,13 +881,11 @@ export class Player {
       targetBodyY = bob;
       targetPitch = dashing ? -0.24 : -0.14;
       targetRoll = sway * 0.075;
-      swordPos.y += bob * 0.5;
       swordRot.x = 0.12 + sway * 0.18;
       swordRot.z = sway * 0.1;
     } else {
       // Idle breathing
       targetBodyY = Math.sin(this.animTime * 2.2) * 0.025;
-      swordPos.y += targetBodyY * 0.8;
     }
 
     const lerpRate = Math.min(1, 18 * dt);
