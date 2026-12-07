@@ -56,9 +56,9 @@ export class ModelLoader {
       }),
     ]);
 
-    if (playerRes) this.optimizeLoadedScene(playerRes.scene, 6000);
-    if (swordRes) this.optimizeLoadedScene(swordRes.scene, 2500);
-    if (goblinRes) this.optimizeLoadedScene(goblinRes.scene, 5500);
+    if (playerRes) this.optimizeLoadedScene(playerRes.scene, 35000);
+    if (swordRes) this.optimizeLoadedScene(swordRes.scene, 16000);
+    if (goblinRes) this.optimizeLoadedScene(goblinRes.scene, 32000);
 
     onProgress(1);
 
@@ -74,8 +74,8 @@ export class ModelLoader {
       // Offset sword down by 0.14m so player grips the hilt below the crossguard
       sword.root.position.set(0, -0.14, 0);
       swordGripPivot.add(sword.root);
-      // Natural ready stance tilt forward & slightly outward
-      swordGripPivot.rotation.set(Math.PI * 0.42, 0.08, -0.18);
+      // Ready stance: blade angled forward (-Z), upward (+Y), and slightly outward (+X), clear of cloak
+      swordGripPivot.rotation.set(-Math.PI * 0.32, -0.15, -0.22);
       player.weaponAnchor.add(swordGripPivot);
     }
 
@@ -95,6 +95,9 @@ export class ModelLoader {
 
   private optimizeLoadedScene(scene: THREE.Object3D, maxTriangles: number): void {
     const downscaledTextures = new Map<THREE.Texture, THREE.Texture>();
+    const isTouchOrMobile =
+      window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+    const maxTexDim = isTouchOrMobile ? 1024 : 2048;
 
     scene.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
@@ -109,24 +112,22 @@ export class ModelLoader {
         if (!mat) continue;
         mat.side = THREE.FrontSide;
         if (mat instanceof THREE.MeshStandardMaterial) {
-          mat.metalness = Math.min(mat.metalness, 0.3);
-          mat.roughness = Math.max(mat.roughness, 0.5);
-          if (mat.map) mat.map = this.downscaleTextureIfLarge(mat.map, downscaledTextures, 1024);
+          if (mat.map) mat.map = this.downscaleTextureIfLarge(mat.map, downscaledTextures, maxTexDim);
           if (mat.normalMap) {
-            mat.normalMap = this.downscaleTextureIfLarge(mat.normalMap, downscaledTextures, 1024);
+            mat.normalMap = this.downscaleTextureIfLarge(mat.normalMap, downscaledTextures, maxTexDim);
           }
           if (mat.roughnessMap) {
             mat.roughnessMap = this.downscaleTextureIfLarge(
               mat.roughnessMap,
               downscaledTextures,
-              1024,
+              maxTexDim,
             );
           }
           if (mat.metalnessMap) {
             mat.metalnessMap = this.downscaleTextureIfLarge(
               mat.metalnessMap,
               downscaledTextures,
-              1024,
+              maxTexDim,
             );
           }
           mat.needsUpdate = true;
@@ -173,23 +174,13 @@ export class ModelLoader {
     }
 
     const targetIndexCount = Math.max(3, Math.floor(maxTriangles) * 3);
-    let [simplified] = MeshoptSimplifier.simplify(
+    const [simplified] = MeshoptSimplifier.simplify(
       rawIndices,
       rawPos,
       3,
       targetIndexCount,
-      0.05,
+      0.008,
     );
-    if (simplified.length > targetIndexCount * 1.6) {
-      [simplified] = MeshoptSimplifier.simplifySloppy(
-        rawIndices,
-        rawPos,
-        3,
-        null,
-        targetIndexCount,
-        0.25,
-      );
-    }
     if (simplified.length < 3) return;
 
     // Compact vertex attributes so only surviving vertices remain in GPU memory
@@ -401,8 +392,8 @@ export class ModelLoader {
       if (rightHandBone) {
         rightHandBone.add(weaponAnchor);
       } else {
-        // Exact right-hand coordinate verified on normalized 1.75m Wanderer mesh facing -Z
-        weaponAnchor.position.set(0.34, 1.02, -0.02);
+        // Right-hand coordinate positioned slightly forward of the cloak on normalized 1.75m Wanderer
+        weaponAnchor.position.set(0.38, 1.02, -0.14);
         bodyPivot.add(weaponAnchor);
       }
 
@@ -422,7 +413,7 @@ export class ModelLoader {
 
     const weaponAnchor = new THREE.Group();
     weaponAnchor.name = 'WeaponAnchor';
-    weaponAnchor.position.set(0.34, 1.02, -0.02);
+    weaponAnchor.position.set(0.38, 1.02, -0.14);
     bodyPivot.add(weaponAnchor);
 
     return {
@@ -438,15 +429,16 @@ export class ModelLoader {
     loaded: { scene: THREE.Group; clips: THREE.AnimationClip[] } | null,
   ): LoadedSwordAsset {
     if (loaded) {
-      // Keep castShadow=false on the 406k-vertex sword to guarantee locked 60fps
+      // Keep castShadow=false on sword to guarantee locked 60fps
       const normalized = this.normalizeObject(loaded.scene, 1.2, false, false);
       normalized.traverse((child) => {
         if (child instanceof THREE.Mesh && child.material) {
           const mats = Array.isArray(child.material) ? child.material : [child.material];
           for (const mat of mats) {
             if (mat instanceof THREE.MeshStandardMaterial) {
+              mat.envMapIntensity = 1.2;
               mat.emissive.setHex(0x0088aa);
-              mat.emissiveIntensity = 0.22;
+              mat.emissiveIntensity = 0.15;
             }
           }
         }

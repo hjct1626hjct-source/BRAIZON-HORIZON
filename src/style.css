@@ -404,13 +404,17 @@ canvas.game-canvas {
 .bar-label {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #f4f7fb;
-  text-shadow: 0 1px 3px #000;
-  margin-bottom: 1px;
+  color: #f8fbff;
+  background: rgba(8, 12, 18, 0.52);
+  padding: 1px 6px;
+  border-radius: 4px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.98);
+  margin-bottom: 2px;
 }
 
 .bar-track {
@@ -456,7 +460,7 @@ canvas.game-canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   pointer-events: auto;
   cursor: pointer;
   background: none;
@@ -466,6 +470,7 @@ canvas.game-canvas {
 }
 
 .hud-circle-disc {
+  position: relative;
   width: 52px;
   height: 52px;
   border-radius: 50%;
@@ -483,39 +488,42 @@ canvas.game-canvas {
 }
 
 .hud-circle-slot.locked .hud-circle-disc {
-  border-color: #4f5562;
-  background: radial-gradient(circle at 35% 30%, rgba(42, 46, 54, 0.85), rgba(20, 23, 29, 0.9));
-  filter: grayscale(0.75);
-  opacity: 0.78;
+  border-color: #64748b;
+  background: radial-gradient(circle at 35% 30%, rgba(42, 46, 54, 0.88), rgba(20, 23, 29, 0.94));
+  filter: grayscale(0.65);
+  opacity: 0.85;
 }
 
 .hud-slot-caption {
   font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   color: #e6ecf5;
-  text-shadow: 0 1px 4px #000;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96), 0 0 6px rgba(0, 0, 0, 0.85);
 }
 
 .hud-circle-slot.locked .hud-slot-caption {
-  color: #a1aab8;
+  color: #cbd5e1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96), 0 0 6px rgba(0, 0, 0, 0.85);
 }
 
 .potion-badge {
   position: absolute;
-  right: -4px;
-  bottom: -2px;
+  right: -6px;
+  bottom: -3px;
   min-width: 24px;
   padding: 1px 5px;
   border-radius: 999px;
-  background: rgba(14, 17, 23, 0.95);
-  border: 1px solid var(--gold-mid);
+  background: rgba(14, 17, 23, 0.96);
+  border: 1.5px solid var(--gold-bright);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
+  line-height: 1.15;
   color: #fff;
   text-align: center;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
 }
 
 .hud-circle-slot.empty .hud-circle-disc {
@@ -571,11 +579,15 @@ canvas.game-canvas {
 
 .goblin-name {
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
-  letter-spacing: 0.16em;
-  color: #ff6956;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.18em;
+  color: #ffe4e6;
+  -webkit-text-stroke: 0.9px rgba(10, 8, 10, 0.96);
+  text-shadow:
+    0 2px 3px rgba(0, 0, 0, 1),
+    0 0 8px rgba(0, 0, 0, 0.96),
+    0 0 14px rgba(255, 70, 56, 0.65);
 }
 
 .goblin-hp-track {

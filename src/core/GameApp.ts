@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GoblinEnemy } from '../entities/GoblinEnemy';
 import { Player } from '../entities/Player';
 import {
@@ -37,6 +38,7 @@ export class GameApp {
   private camera: THREE.PerspectiveCamera;
   private hemiLight: THREE.HemisphereLight;
   private dirLight: THREE.DirectionalLight;
+  private envRenderTarget: THREE.WebGLRenderTarget | null = null;
 
   // Dynamic resolution scaling state
   private currentPixelRatio = 1;
@@ -109,7 +111,7 @@ export class GameApp {
 
     // Scene & Camera
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x93c5de, 0.0042);
+    this.scene.fog = new THREE.FogExp2(0x98c9e4, 0.0055);
 
     this.camera = new THREE.PerspectiveCamera(
       55,
@@ -118,8 +120,17 @@ export class GameApp {
       360,
     );
 
+    // One-time PMREM environment for metallic PBR highlights (zero per-frame cost)
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const roomEnv = new RoomEnvironment();
+    this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+    this.scene.environment = this.envRenderTarget.texture;
+    this.scene.environmentIntensity = 0.65;
+    roomEnv.dispose();
+    pmrem.dispose();
+
     // Strictly 1 HemisphereLight + 1 DirectionalLight
-    this.hemiLight = new THREE.HemisphereLight(0xbbe4ff, 0x3b4d38, 1.2);
+    this.hemiLight = new THREE.HemisphereLight(0xbbe4ff, 0x3b4d38, 1.05);
     this.scene.add(this.hemiLight);
 
     this.dirLight = new THREE.DirectionalLight(0xfff1d6, 2.1);
@@ -689,6 +700,7 @@ export class GameApp {
     this.sharedRingGeo.dispose();
     this.sharedSparkGeo.dispose();
 
+    this.envRenderTarget?.dispose();
     this.dirLight.shadow.map?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

@@ -94,7 +94,9 @@ export class Player {
   private slashAnimTimer = 0;
   private parryShieldMesh: THREE.Mesh;
   private parryShieldMat: THREE.MeshBasicMaterial;
-  private wispMesh: THREE.Mesh;
+  private wispGroup: THREE.Group;
+  private wispRing1: THREE.Mesh;
+  private wispRing2: THREE.Mesh;
   private ownedGeos: THREE.BufferGeometry[] = [];
   private ownedMats: THREE.Material[] = [];
 
@@ -131,18 +133,40 @@ export class Player {
     this.shadowBlob.position.y = 0.025;
     this.group.add(this.shadowBlob);
 
-    // Floating lantern wisp near left shoulder (visual nod to 01_home_screen.png)
-    const wispGeo = new THREE.OctahedronGeometry(0.11, 1);
-    const wispMat = new THREE.MeshBasicMaterial({
+    // Compact brass-ring & translucent cyan mini-orb near left shoulder
+    this.wispGroup = new THREE.Group();
+    this.wispGroup.position.set(-0.54, 1.54, 0.12);
+    const coreGeo = new THREE.SphereGeometry(0.032, 12, 10);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0x3ef0ff,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const brassRingGeo = new THREE.TorusGeometry(0.068, 0.006, 6, 24);
+    const brassRingMat = new THREE.MeshStandardMaterial({
+      color: 0xd4a857,
+      metalness: 0.75,
+      roughness: 0.3,
+    });
+    const cyanRingGeo = new THREE.TorusGeometry(0.052, 0.005, 6, 24);
+    const cyanRingMat = new THREE.MeshBasicMaterial({
       color: 0x72f6ff,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
-    this.ownedGeos.push(wispGeo);
-    this.ownedMats.push(wispMat);
-    this.wispMesh = new THREE.Mesh(wispGeo, wispMat);
-    this.wispMesh.position.set(-0.56, 1.58, 0.14);
-    this.group.add(this.wispMesh);
+    this.ownedGeos.push(coreGeo, brassRingGeo, cyanRingGeo);
+    this.ownedMats.push(coreMat, brassRingMat, cyanRingMat);
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    this.wispRing1 = new THREE.Mesh(brassRingGeo, brassRingMat);
+    this.wispRing2 = new THREE.Mesh(cyanRingGeo, cyanRingMat);
+    this.wispRing1.rotation.x = Math.PI * 0.35;
+    this.wispRing2.rotation.y = Math.PI * 0.4;
+    this.wispGroup.add(coreMesh, this.wispRing1, this.wispRing2);
+    this.group.add(this.wispGroup);
 
     // Cyan Crescent Slash Trail Mesh
     const slashGeo = new THREE.RingGeometry(0.95, 2.35, 24, 1, -Math.PI * 0.42, Math.PI * 0.84);
@@ -280,12 +304,13 @@ export class Player {
     this.animTime += dt;
     this.bodyPivot.position.y = Math.sin(elapsed * 2.1) * 0.025;
     this.bodyPivot.rotation.set(0, 0, 0);
-    this.wispMesh.position.set(
-      -0.56 + Math.sin(elapsed * 1.8) * 0.04,
-      1.58 + Math.sin(elapsed * 2.6) * 0.08,
-      0.14 + Math.cos(elapsed * 1.5) * 0.04,
+    this.wispGroup.position.set(
+      -0.56 + Math.sin(elapsed * 1.8) * 0.035,
+      1.56 + Math.sin(elapsed * 2.6) * 0.07,
+      0.12 + Math.cos(elapsed * 1.5) * 0.035,
     );
-    this.wispMesh.rotation.y += dt * 1.4;
+    this.wispRing1.rotation.z += dt * 1.6;
+    this.wispRing2.rotation.x -= dt * 2.1;
     if (this.mixer) this.mixer.update(dt);
   }
 
@@ -703,13 +728,14 @@ export class Player {
   private updateProceduralVisuals(dt: number, moveSpeedNorm: number, dashing: boolean): void {
     if (this.mixer) this.mixer.update(dt);
 
-    // Floating lantern wisp
-    this.wispMesh.position.set(
-      -0.56 + Math.sin(this.animTime * 2.2) * 0.05,
-      1.56 + Math.sin(this.animTime * 3.1) * 0.07,
-      0.14 + Math.cos(this.animTime * 1.9) * 0.05,
+    // Floating cyan companion orb with dual rotating rings
+    this.wispGroup.position.set(
+      -0.56 + Math.sin(this.animTime * 2.2) * 0.04,
+      1.54 + Math.sin(this.animTime * 3.1) * 0.06,
+      0.12 + Math.cos(this.animTime * 1.9) * 0.04,
     );
-    this.wispMesh.rotation.y += dt * 1.8;
+    this.wispRing1.rotation.z += dt * 2.0;
+    this.wispRing2.rotation.x -= dt * 2.5;
 
     // Slash trail fade
     if (this.slashAnimTimer > 0) {
@@ -741,41 +767,41 @@ export class Player {
 
     if (this.wireActive) {
       targetPitch = -0.35;
-      swordRot.set(0.55, 0.2, -0.5);
+      swordRot.set(-0.2, 0.2, -0.35);
     } else if (this.dodgeTimer > 0) {
       targetPitch = -0.32;
       targetBodyY = -0.08;
-      swordRot.set(0.65, 0.35, -0.6);
+      swordRot.set(-0.15, 0.25, -0.4);
     } else if (this.parryWindowTimer > 0 || this.parrySuccessFlashTimer > 0) {
       // Diagonal chest parry guard
       targetBodyYaw = 0.22;
-      swordPos.set(0.08, 1.15, -0.36);
-      swordRot.set(0.25, -0.45, 1.05);
+      swordPos.set(0.1, 1.15, -0.38);
+      swordRot.set(0.1, 0.35, 1.15);
     } else if (this.attackTimer > 0) {
       const t = 1 - this.attackTimer / this.attackDuration;
       const swing = Math.sin(Math.min(1, t * 1.25) * Math.PI);
       if (this.comboStep === 0) {
         targetBodyYaw = THREE.MathUtils.lerp(-0.45, 0.55, t);
         targetPitch = -0.14 * swing;
-        swordPos.set(0.32 - t * 0.45, 1.08, -0.26 - swing * 0.16);
-        swordRot.set(1.25, THREE.MathUtils.lerp(-1.2, 1.35, t), 0.75);
+        swordPos.set(0.34 - t * 0.48, 1.08, -0.32 - swing * 0.16);
+        swordRot.set(-0.35, THREE.MathUtils.lerp(-0.9, 1.15, t), 0.75);
       } else if (this.comboStep === 1) {
         targetBodyYaw = THREE.MathUtils.lerp(0.5, -0.55, t);
         targetPitch = -0.14 * swing;
-        swordPos.set(-0.15 + t * 0.55, 1.1, -0.28 - swing * 0.16);
-        swordRot.set(1.3, THREE.MathUtils.lerp(1.25, -1.25, t), -0.8);
+        swordPos.set(-0.14 + t * 0.54, 1.1, -0.34 - swing * 0.16);
+        swordRot.set(-0.35, THREE.MathUtils.lerp(1.0, -1.05, t), -0.8);
       } else {
         targetBodyYaw = THREE.MathUtils.lerp(-0.65, 0.75, t);
         targetPitch = -0.22 * swing;
-        swordPos.set(0.28 - t * 0.4, 1.18 - t * 0.22, -0.34);
-        swordRot.set(1.5, THREE.MathUtils.lerp(-1.45, 1.45, t), 0.45);
+        swordPos.set(0.28 - t * 0.42, 1.18 - t * 0.22, -0.38);
+        swordRot.set(-0.55, THREE.MathUtils.lerp(-1.15, 1.2, t), 0.45);
       }
     } else if (this.hurtAnimTimer > 0) {
       targetPitch = 0.26;
       targetRoll = -0.14;
     } else if (!this.grounded) {
       targetPitch = -0.1;
-      swordRot.set(0.35, 0.1, -0.2);
+      swordRot.set(-0.1, 0.08, -0.12);
     } else if (moveSpeedNorm > 0.1) {
       const freq = dashing ? 13 : 9.5;
       const bob = Math.abs(Math.sin(this.animTime * freq)) * (dashing ? 0.085 : 0.055);
@@ -784,7 +810,7 @@ export class Player {
       targetPitch = dashing ? -0.2 : -0.1;
       targetRoll = sway * 0.045;
       swordPos.y += bob * 0.5;
-      swordRot.x = 0.28 + sway * 0.18;
+      swordRot.x = -0.06 + sway * 0.14;
     } else {
       // Idle breathing
       targetBodyY = Math.sin(this.animTime * 2.2) * 0.02;

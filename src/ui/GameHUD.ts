@@ -3,22 +3,61 @@ import { InputManager } from '../core/InputManager';
 import { GAME_CONSTANTS } from '../types/game';
 
 const PORTRAIT_SVG = `
-<svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true">
+<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
   <defs>
-    <linearGradient id="bgHero" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#355570"/>
-      <stop offset="100%" stop-color="#141e2b"/>
+    <radialGradient id="bgHero" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#294c66"/>
+      <stop offset="65%" stop-color="#132233"/>
+      <stop offset="100%" stop-color="#09101a"/>
+    </radialGradient>
+    <linearGradient id="skinGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fce0c4"/>
+      <stop offset="100%" stop-color="#dfa67c"/>
+    </linearGradient>
+    <linearGradient id="hairGrad" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0%" stop-color="#7c4b2c"/>
+      <stop offset="55%" stop-color="#4e2c18"/>
+      <stop offset="100%" stop-color="#2d180c"/>
+    </linearGradient>
+    <linearGradient id="tunicGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#243244"/>
+      <stop offset="100%" stop-color="#0f1620"/>
     </linearGradient>
   </defs>
   <rect width="64" height="64" fill="url(#bgHero)"/>
-  <path d="M15 62 C17 47, 25 43, 32 43 C39 43, 47 47, 49 62 Z" fill="#1c2735"/>
-  <path d="M22 47 L28 60 M42 47 L36 60" stroke="#00eaff" stroke-width="1.8" stroke-linecap="round"/>
-  <circle cx="32" cy="28" r="11.5" fill="#f1c49d"/>
-  <path d="M19 27 C19 15, 28 11, 35 12 C44 13, 46 21, 45 27 C42 22, 38 19, 32 20 C26 20, 22 23, 19 27 Z" fill="#4f301e"/>
-  <path d="M23 18 L18 14 L25 14 L29 9 L33 14 L41 11 L39 17 Z" fill="#5e3a24"/>
-  <circle cx="27.5" cy="28.5" r="1.4" fill="#1b2b3b"/>
-  <circle cx="36.5" cy="28.5" r="1.4" fill="#1b2b3b"/>
-  <path d="M29 34 Q32 35.5 35 34" stroke="#b37455" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+  <!-- Subtle cyan arcane ring behind head -->
+  <circle cx="32" cy="30" r="26" fill="none" stroke="#00eaff" stroke-opacity="0.32" stroke-width="1.2"/>
+  <circle cx="32" cy="30" r="22" fill="none" stroke="#00eaff" stroke-opacity="0.14" stroke-width="0.8"/>
+  <!-- High-collar dark tunic & pauldrons -->
+  <path d="M8 64 L15 46 L24 41 L32 45 L40 41 L49 46 L56 64 Z" fill="url(#tunicGrad)" stroke="#090e14" stroke-width="1.2"/>
+  <path d="M22 42 L26 49 L32 51 L38 49 L42 42" fill="#182330" stroke="#0a1017" stroke-width="1"/>
+  <!-- Glowing cyan rune lines on chest & collar -->
+  <path d="M18 48 L26 62 M46 48 L38 62" stroke="#00eaff" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M18 48 L26 62 M46 48 L38 62" stroke="#d0fcff" stroke-width="0.8" stroke-linecap="round"/>
+  <!-- Neck & chin shadow -->
+  <path d="M28 38 L28 45 L32 48 L36 45 L36 38 Z" fill="#d3966d"/>
+  <path d="M27 38 Q32 41 37 38 L36 42 Q32 44 28 42 Z" fill="#b47550" opacity="0.65"/>
+  <!-- Anime jawline & face -->
+  <path d="M21 24 C21 16, 43 16, 43 24 L42.5 32 C41.5 37.5, 36.5 41.5, 32 42 C27.5 41.5, 22.5 37.5, 21.5 32 Z" fill="url(#skinGrad)" stroke="#7a4c32" stroke-width="0.6"/>
+  <!-- Determined brows -->
+  <path d="M23 26.2 L29.6 28" stroke="#2c170b" stroke-width="1.8" stroke-linecap="round"/>
+  <path d="M41 26.2 L34.4 28" stroke="#2c170b" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- Sharp anime eyes -->
+  <path d="M23.5 29.2 Q26.8 27.6 29.8 29.5 Q26.8 31.2 23.5 29.2 Z" fill="#ffffff"/>
+  <path d="M40.5 29.2 Q37.2 27.6 34.2 29.5 Q37.2 31.2 40.5 29.2 Z" fill="#ffffff"/>
+  <circle cx="27" cy="29.4" r="1.55" fill="#17466e"/>
+  <circle cx="37" cy="29.4" r="1.55" fill="#17466e"/>
+  <circle cx="27" cy="29.4" r="0.7" fill="#091929"/>
+  <circle cx="37" cy="29.4" r="0.7" fill="#091929"/>
+  <circle cx="27.8" cy="28.7" r="0.55" fill="#ffffff"/>
+  <circle cx="37.8" cy="28.7" r="0.55" fill="#ffffff"/>
+  <!-- Nose & confident mouth -->
+  <path d="M32 30.8 L31.2 33.8" stroke="#ba7d56" stroke-width="1.1" stroke-linecap="round"/>
+  <path d="M29 36.8 Q32 37.6 35.5 36.2" stroke="#99563b" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+  <!-- Spiky chestnut-brown hair + highlight strands -->
+  <path d="M17.5 29 C16 17, 23 9, 32 9 C41 9, 48 17, 46.5 29 L43.5 22 L40.5 26.5 L36.5 19.5 L32 25.5 L27.5 19.5 L23.5 26.5 L20.5 22 Z" fill="url(#hairGrad)"/>
+  <path d="M19 19 L12 14.5 L20.5 13.5 L25 6 L31.5 11.5 L38 6 L42.5 13.5 L51 14 L45 20 Z" fill="url(#hairGrad)"/>
+  <path d="M24 14 L29 18 M35 12 L38 18" stroke="#9d6642" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>
 </svg>`;
 
 const LOCK_SVG = `
@@ -137,7 +176,7 @@ export class GameHUD {
               ${POTION_SVG}
               <span class="potion-badge" id="hud-potion-count">x2</span>
             </div>
-            <span class="hud-slot-caption">Potion [1]</span>
+            <span class="hud-slot-caption">Potion</span>
           </button>
         </div>
       </div>
