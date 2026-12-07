@@ -109,7 +109,7 @@ export const GAME_CONSTANTS = {
 
   // Camera & Title Pose
   TITLE_PLAYER_YAW: -0.38,
-  TITLE_CAM_POS: [-4.4, 2.8, 3.4] as const,
-  TITLE_CAM_LOOK: [12.0, -2.5, -46.0] as const,
+  TITLE_CAM_POS: [-2.6, 2.15, -10.8] as const,
+  TITLE_CAM_LOOK: [4.5, 0.2, -32.0] as const,
   TITLE_TRANSITION_SEC: 1.0,
 } as const;

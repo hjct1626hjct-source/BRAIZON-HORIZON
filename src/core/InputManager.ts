@@ -138,6 +138,14 @@ export class InputManager {
     this.joystickElement = zone;
     this.joystickKnob = knob;
 
+    zone.addEventListener(
+      'touchstart',
+      (e: TouchEvent) => {
+        e.preventDefault();
+      },
+      { passive: false },
+    );
+
     zone.addEventListener('pointerdown', (e: PointerEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -156,6 +164,14 @@ export class InputManager {
 
   bindActionButton(button: HTMLElement, action: TouchActionId): void {
     let lastPointerDownAt = -Infinity;
+
+    button.addEventListener(
+      'touchstart',
+      (e: TouchEvent) => {
+        e.preventDefault();
+      },
+      { passive: false },
+    );
 
     const dispatchAction = () => {
       if (action === 'settings') {

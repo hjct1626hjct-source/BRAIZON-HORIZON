@@ -205,18 +205,27 @@ export class Player {
     this.parryShieldMesh.visible = false;
     this.group.add(this.parryShieldMesh);
 
-    // Wire Grapple Cyan Beam (1m cylinder scaled dynamically in world space)
-    const beamGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 8);
+    // Wire Grapple Sharp Energy Rope (radius 0.025m #00eaff outer + 0.009m white core)
+    const beamGeo = new THREE.CylinderGeometry(0.025, 0.025, 1, 8);
     this.wireBeamMat = new THREE.MeshBasicMaterial({
-      color: 0x2cf2ff,
+      color: 0x00eaff,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.85,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    this.ownedGeos.push(beamGeo);
-    this.ownedMats.push(this.wireBeamMat);
+    const beamCoreGeo = new THREE.CylinderGeometry(0.009, 0.009, 1, 6);
+    const beamCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+    });
+    this.ownedGeos.push(beamGeo, beamCoreGeo);
+    this.ownedMats.push(this.wireBeamMat, beamCoreMat);
     this.wireBeamMesh = new THREE.Mesh(beamGeo, this.wireBeamMat);
+    const beamCore = new THREE.Mesh(beamCoreGeo, beamCoreMat);
+    this.wireBeamMesh.add(beamCore);
     this.wireBeamMesh.visible = false;
 
     this.syncTransform();
@@ -499,8 +508,12 @@ export class Player {
         this.facingYaw = Math.atan2(-dir.x, -dir.z);
       }
 
-      // Position & orient glowing 3D wire line between Leonis hand and anchor
-      const handWorld = this.position.clone().add(new THREE.Vector3(0, 1.25, 0));
+      // Position & orient sharp 3D wire line between player's right hand and anchor
+      const handOffset = new THREE.Vector3(0.32, 1.05, -0.25).applyAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        this.facingYaw,
+      );
+      const handWorld = this.position.clone().add(handOffset);
       const beamVec = stage.wireAnchorPos.clone().sub(handWorld);
       const len = beamVec.length();
       if (len > 0.05) {

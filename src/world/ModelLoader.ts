@@ -71,11 +71,11 @@ export class ModelLoader {
     if (player.weaponAnchor) {
       const swordGripPivot = new THREE.Group();
       swordGripPivot.name = 'SwordGripPivot';
-      // Offset sword down by 0.14m so player grips the hilt below the crossguard
-      sword.root.position.set(0, -0.14, 0);
+      // Align grip center (approx 0.15m from pommel) with SwordGripPivot origin (right wrist)
+      sword.root.position.set(0, -0.15, 0);
       swordGripPivot.add(sword.root);
-      // Ready stance: blade angled diagonally forward (-Z) and downward (-Y) from right hand
-      swordGripPivot.rotation.set(-Math.PI * 0.68, -0.18, -0.24);
+      // Ready stance: blade angled diagonally forward-right-downward from right hand
+      swordGripPivot.rotation.set(-Math.PI * 0.62, -0.22, -0.28);
       player.weaponAnchor.add(swordGripPivot);
     }
 
@@ -392,8 +392,8 @@ export class ModelLoader {
       if (rightHandBone) {
         rightHandBone.add(weaponAnchor);
       } else {
-        // Right-hand coordinate positioned slightly forward of the cloak on normalized 1.75m Wanderer
-        weaponAnchor.position.set(0.38, 1.02, -0.14);
+        // Actual right-wrist coordinate on normalized 1.75m Wanderer
+        weaponAnchor.position.set(0.36, 0.86, -0.05);
         bodyPivot.add(weaponAnchor);
       }
 
@@ -413,7 +413,7 @@ export class ModelLoader {
 
     const weaponAnchor = new THREE.Group();
     weaponAnchor.name = 'WeaponAnchor';
-    weaponAnchor.position.set(0.38, 1.02, -0.14);
+    weaponAnchor.position.set(0.36, 0.86, -0.05);
     bodyPivot.add(weaponAnchor);
 
     return {
