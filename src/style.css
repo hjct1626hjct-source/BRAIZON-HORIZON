@@ -372,16 +372,17 @@ canvas.game-canvas {
 .player-bars-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .portrait-frame {
-  width: 56px;
-  height: 56px;
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
-  border: 2.5px solid var(--gold-mid);
+  border: 3px solid #758496;
+  outline: 2px solid rgba(0, 234, 255, 0.7);
   background: radial-gradient(circle at 50% 35%, #27374b 0%, #10161f 100%);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.72), inset 0 0 8px rgba(0, 234, 255, 0.24);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.78), 0 0 14px rgba(0, 234, 255, 0.25);
   overflow: hidden;
   flex-shrink: 0;
   display: flex;
@@ -389,47 +390,73 @@ canvas.game-canvas {
   justify-content: center;
 }
 
+.portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+}
+
 .status-bars-col {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  width: clamp(148px, 19vw, 224px);
+  gap: 8px;
+  width: clamp(190px, 24vw, 278px);
 }
 
-.bar-wrap {
-  position: relative;
-  width: 100%;
-}
-
-.bar-label {
+.bar-row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 7px;
+}
+
+.bar-inline-label {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #f8fafc;
+  min-width: 54px;
+  text-align: right;
+  -webkit-text-stroke: 0.6px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 1), 0 0 6px rgba(0, 0, 0, 0.9);
+}
+
+.bar-track-wrap {
+  position: relative;
+  flex: 1;
+}
+
+.bar-track-wrap.stamina-wrap {
+  max-width: 78%;
+}
+
+.bar-inline-num {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
   font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #f8fbff;
-  background: rgba(8, 12, 18, 0.52);
-  padding: 1px 6px;
-  border-radius: 4px;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.98);
-  margin-bottom: 2px;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 1);
+  pointer-events: none;
 }
 
 .bar-track {
   width: 100%;
-  height: 11px;
-  background: rgba(12, 15, 20, 0.88);
-  border: 1.5px solid #4d4537;
-  transform: skewX(-16deg);
+  height: 15px;
+  background: rgba(12, 15, 20, 0.92);
+  border: 2.5px solid #484f5b;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.72), inset 0 2px 4px rgba(0, 0, 0, 0.9);
+  transform: skewX(-12deg);
   overflow: hidden;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.85);
 }
 
 .bar-track.stamina-track {
-  height: 8px;
-  width: 88%;
+  height: 11px;
 }
 
 .bar-fill {
@@ -439,19 +466,19 @@ canvas.game-canvas {
 }
 
 .bar-fill.hp-fill {
-  background: linear-gradient(180deg, var(--hp-top) 0%, var(--hp-bot) 100%);
+  background: linear-gradient(180deg, #58f366 0%, #24a833 55%, #167a22 100%);
   box-shadow: 0 0 8px rgba(78, 240, 92, 0.45);
 }
 
 .bar-fill.stamina-fill {
-  background: linear-gradient(180deg, var(--stam-top) 0%, var(--stam-bot) 100%);
+  background: linear-gradient(180deg, #fae05b 0%, #d49c1a 100%);
   box-shadow: 0 0 8px rgba(247, 211, 72, 0.4);
 }
 
 .quick-slots-row {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: 16px;
   padding-left: 4px;
 }
 
@@ -469,18 +496,42 @@ canvas.game-canvas {
   color: var(--text-main);
 }
 
+.hud-circle-disc-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
 .hud-circle-disc {
   position: relative;
-  width: 52px;
-  height: 52px;
+  width: 62px;
+  height: 62px;
   border-radius: 50%;
-  border: 2px solid var(--gold-mid);
-  background: radial-gradient(circle at 35% 30%, rgba(39, 44, 54, 0.92), rgba(16, 19, 25, 0.94));
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65), inset 0 1px 2px rgba(255, 255, 255, 0.14);
+  border: 2.5px solid #6b7687;
+  background: radial-gradient(circle at 35% 30%, rgba(44, 50, 61, 0.94), rgba(16, 19, 25, 0.96));
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.72), inset 0 1px 2px rgba(255, 255, 255, 0.16);
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   transition: transform 0.12s ease, border-color 0.16s ease;
+}
+
+.hud-circle-disc.burst-disc {
+  width: 68px;
+  height: 68px;
+}
+
+.hud-circle-disc.potion-disc {
+  width: 62px;
+  height: 62px;
+}
+
+.potion-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.14);
+  display: block;
 }
 
 .hud-circle-slot:active .hud-circle-disc {
@@ -488,42 +539,43 @@ canvas.game-canvas {
 }
 
 .hud-circle-slot.locked .hud-circle-disc {
-  border-color: #64748b;
-  background: radial-gradient(circle at 35% 30%, rgba(42, 46, 54, 0.88), rgba(20, 23, 29, 0.94));
-  filter: grayscale(0.65);
-  opacity: 0.85;
+  border-color: #5b6472;
+  background: radial-gradient(circle at 35% 30%, rgba(38, 43, 52, 0.9), rgba(16, 19, 25, 0.95));
+  filter: grayscale(0.55);
+  opacity: 0.9;
 }
 
 .hud-slot-caption {
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.05em;
-  color: #e6ecf5;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96), 0 0 6px rgba(0, 0, 0, 0.85);
+  letter-spacing: 0.04em;
+  color: #f1f5f9;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 1), 0 0 8px rgba(0, 0, 0, 0.9);
 }
 
 .hud-circle-slot.locked .hud-slot-caption {
-  color: #cbd5e1;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96), 0 0 6px rgba(0, 0, 0, 0.85);
+  color: #e2e8f0;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 1), 0 0 8px rgba(0, 0, 0, 0.9);
 }
 
 .potion-badge {
   position: absolute;
   right: -6px;
-  bottom: -3px;
-  min-width: 24px;
-  padding: 1px 5px;
+  bottom: -2px;
+  min-width: 25px;
+  padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(14, 17, 23, 0.96);
+  background: rgba(12, 15, 22, 0.96);
   border: 1.5px solid var(--gold-bright);
   font-family: var(--font-ui);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.15;
   color: #fff;
   text-align: center;
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
 }
 
 .hud-circle-slot.empty .hud-circle-disc {
@@ -534,27 +586,26 @@ canvas.game-canvas {
 /* Top-Center Objective & Enemy Boss Bar */
 .hud-top-center {
   position: absolute;
-  top: calc(10px + var(--safe-top));
+  top: calc(12px + var(--safe-top));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: min(440px, 50vw);
+  width: min(480px, 52vw);
   text-align: center;
 }
 
 .objective-banner {
-  padding: 5px 16px;
-  border-radius: 999px;
-  background: rgba(14, 18, 26, 0.74);
-  border: 1px solid rgba(212, 180, 117, 0.48);
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.48);
-  font-size: clamp(12px, 1.45vw, 14px);
+  padding: 2px 8px;
+  font-size: clamp(13px, 1.55vw, 15px);
   font-weight: 700;
-  color: #f8e8c1;
-  text-shadow: 0 1px 3px #000;
+  letter-spacing: 0.03em;
+  color: #fde8b4;
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 1),
+    0 0 8px rgba(0, 0, 0, 0.95);
   white-space: nowrap;
   max-width: 100%;
   overflow: hidden;
@@ -562,11 +613,11 @@ canvas.game-canvas {
 }
 
 .goblin-bar-panel {
-  width: min(340px, 44vw);
+  width: min(360px, 44vw);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   opacity: 0;
   transform: translateY(-6px);
   transition: opacity 0.22s ease, transform 0.22s ease;
@@ -579,26 +630,26 @@ canvas.game-canvas {
 
 .goblin-name {
   font-family: var(--font-ui);
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.18em;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
   color: #ffe4e6;
-  -webkit-text-stroke: 0.9px rgba(10, 8, 10, 0.96);
+  -webkit-text-stroke: 1px rgba(18, 6, 8, 0.98);
   text-shadow:
-    0 2px 3px rgba(0, 0, 0, 1),
-    0 0 8px rgba(0, 0, 0, 0.96),
-    0 0 14px rgba(255, 70, 56, 0.65);
+    0 2px 4px rgba(0, 0, 0, 1),
+    0 0 10px rgba(0, 0, 0, 0.98),
+    0 0 14px rgba(239, 68, 68, 0.72);
 }
 
 .goblin-hp-track {
   position: relative;
   width: 100%;
-  height: 12px;
-  background: rgba(14, 16, 22, 0.9);
-  border: 1.5px solid #594b36;
-  transform: skewX(-14deg);
+  height: 15px;
+  background: rgba(14, 16, 22, 0.94);
+  border: 2.5px solid #4d5562;
+  transform: skewX(-12deg);
   overflow: hidden;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.75);
 }
 
 .goblin-hp-trail {
@@ -613,11 +664,25 @@ canvas.game-canvas {
   position: relative;
   height: 100%;
   width: 100%;
-  background: linear-gradient(180deg, var(--enemy-top) 0%, var(--enemy-bot) 100%);
+  background: linear-gradient(180deg, #ff5844 0%, #b72014 100%);
   transition: width 0.1s linear;
 }
 
-/* Top-Right Minimap, Settings, Weapon Slot */
+.goblin-hp-dividers {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: space-evenly;
+  pointer-events: none;
+}
+
+.goblin-hp-dividers span {
+  width: 2px;
+  height: 100%;
+  background: rgba(14, 16, 22, 0.78);
+}
+
+/* Top-Right Minimap, Settings, 3-Slot Weapon Bar */
 .hud-top-right {
   position: absolute;
   top: calc(12px + var(--safe-top));
@@ -625,7 +690,7 @@ canvas.game-canvas {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 8px;
+  gap: 10px;
 }
 
 .minimap-row {
@@ -635,12 +700,13 @@ canvas.game-canvas {
 }
 
 .minimap-bezel {
-  width: clamp(90px, 11vw, 112px);
-  height: clamp(90px, 11vw, 112px);
+  width: 112px;
+  height: 112px;
   border-radius: 50%;
-  border: 2.5px solid var(--gold-mid);
+  border: 3px solid #636e7e;
+  outline: 1.5px solid rgba(212, 180, 117, 0.45);
   background: #141a24;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.72), inset 0 0 12px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.78), inset 0 0 12px rgba(0, 0, 0, 0.85);
   overflow: hidden;
   padding: 2px;
 }
@@ -652,28 +718,43 @@ canvas.game-canvas {
   display: block;
 }
 
-.weapon-slot-frame {
-  width: 54px;
-  height: 54px;
-  border-radius: 8px;
-  border: 2px solid var(--gold-bright);
-  background: linear-gradient(180deg, rgba(31, 38, 49, 0.92), rgba(16, 20, 27, 0.95));
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65), 0 0 12px rgba(0, 234, 255, 0.22);
+.weapon-bar-3 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 6px;
+  background: rgba(15, 19, 26, 0.86);
+  border: 1.5px solid #4c5462;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+}
+
+.weapon-slot-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 5px;
+  border: 1.5px solid #424956;
+  background: linear-gradient(180deg, rgba(28, 33, 42, 0.92), rgba(14, 17, 23, 0.96));
   display: flex;
   align-items: center;
   justify-content: center;
-  position: relative;
+  overflow: hidden;
 }
 
-.weapon-slot-tag {
-  position: absolute;
-  bottom: 2px;
-  right: 4px;
-  font-family: var(--font-ui);
-  font-size: 9px;
-  font-weight: 700;
-  color: var(--cyan-glow);
-  letter-spacing: 0.06em;
+.weapon-slot-box.active {
+  border: 2px solid var(--gold-bright);
+  box-shadow: 0 0 10px rgba(212, 180, 117, 0.42), inset 0 0 8px rgba(0, 234, 255, 0.16);
+}
+
+.weapon-slot-box.locked-empty {
+  opacity: 0.6;
+}
+
+.weapon-slot-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 /* Bottom-Left Virtual Joystick */
@@ -725,23 +806,27 @@ canvas.game-canvas {
   pointer-events: none;
 }
 
-/* Bottom-Right 5 Action Touch Buttons */
+/* Bottom-Right 5 Action Touch Buttons (03_step1_hud_goblin.png metallic double-ring glass style) */
 .action-cluster {
   position: absolute;
   right: calc(16px + var(--safe-right));
   bottom: calc(16px + var(--safe-bottom));
-  width: 242px;
-  height: 196px;
+  width: 260px;
+  height: 204px;
   pointer-events: none;
 }
 
 .touch-action-btn {
   position: absolute;
   border-radius: 50%;
-  border: 2px solid var(--gold-mid);
-  background: radial-gradient(circle at 32% 28%, rgba(44, 50, 62, 0.88), rgba(17, 20, 27, 0.92));
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.65), inset 0 1px 2px rgba(255, 255, 255, 0.16);
-  color: #f3f7fc;
+  border: 2.5px solid #6b7687;
+  outline: 2px solid rgba(15, 19, 26, 0.78);
+  background: radial-gradient(circle at 32% 28%, rgba(56, 63, 77, 0.84), rgba(19, 23, 30, 0.9));
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.72),
+    inset 0 1px 2px rgba(255, 255, 255, 0.24),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.55);
+  color: #f4f7fb;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -784,26 +869,37 @@ canvas.game-canvas {
   pointer-events: none;
 }
 
-.btn-attack {
-  width: 78px;
-  height: 78px;
-  right: 84px;
-  bottom: 58px;
-  border-color: #c89d58;
+.game-hud.touch-mode .btn-key {
+  display: none !important;
+}
+
+@media (pointer: coarse) {
+  .touch-action-btn .btn-key {
+    display: none !important;
+  }
 }
 
 .btn-parry {
-  width: 68px;
-  height: 68px;
-  right: 6px;
-  bottom: 112px;
+  width: 78px;
+  height: 78px;
+  right: 4px;
+  bottom: 94px;
+}
+
+.btn-attack {
+  width: 76px;
+  height: 76px;
+  right: 88px;
+  bottom: 58px;
+  border-color: #d4b06b;
+  background: radial-gradient(circle at 32% 28%, rgba(116, 91, 47, 0.88), rgba(40, 32, 19, 0.92));
 }
 
 .btn-wire {
-  width: 66px;
-  height: 66px;
+  width: 68px;
+  height: 68px;
   right: 6px;
-  bottom: 24px;
+  bottom: 8px;
 }
 
 .btn-wire.wire-locked {
@@ -814,17 +910,17 @@ canvas.game-canvas {
 }
 
 .btn-dodge {
-  width: 58px;
-  height: 58px;
-  right: 84px;
-  bottom: 0;
+  width: 60px;
+  height: 60px;
+  right: 86px;
+  bottom: -2px;
 }
 
 .btn-jump {
   width: 56px;
   height: 56px;
-  right: 158px;
-  bottom: 14px;
+  right: 160px;
+  bottom: 6px;
 }
 
 @keyframes wirePulse {
@@ -1172,22 +1268,32 @@ canvas.game-canvas {
 /* ==================== RESPONSIVE ADJUSTMENTS ==================== */
 @media (max-width: 760px), (max-height: 500px) {
   .portrait-frame {
-    width: 46px;
-    height: 46px;
+    width: 58px;
+    height: 58px;
   }
 
   .status-bars-col {
-    width: clamp(120px, 28vw, 172px);
+    width: clamp(148px, 32vw, 210px);
   }
 
-  .hud-circle-disc {
-    width: 44px;
-    height: 44px;
+  .bar-inline-label {
+    font-size: 11px;
+    min-width: 44px;
+  }
+
+  .hud-circle-disc.burst-disc {
+    width: 54px;
+    height: 54px;
+  }
+
+  .hud-circle-disc.potion-disc {
+    width: 50px;
+    height: 50px;
   }
 
   .minimap-bezel {
-    width: 82px;
-    height: 82px;
+    width: 86px;
+    height: 86px;
   }
 
   .round-ui-btn {
@@ -1195,9 +1301,9 @@ canvas.game-canvas {
     height: 42px;
   }
 
-  .weapon-slot-frame {
-    width: 44px;
-    height: 44px;
+  .weapon-slot-box {
+    width: 36px;
+    height: 36px;
   }
 
   .joystick-zone {

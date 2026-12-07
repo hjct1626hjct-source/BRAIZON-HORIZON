@@ -168,8 +168,8 @@ export class Player {
     this.wispGroup.add(coreMesh, this.wispRing1, this.wispRing2);
     this.group.add(this.wispGroup);
 
-    // Cyan Crescent Slash Trail Mesh
-    const slashGeo = new THREE.RingGeometry(0.95, 2.35, 24, 1, -Math.PI * 0.42, Math.PI * 0.84);
+    // Tilted 3D Crescent Slash Trail Mesh (not flat on floor)
+    const slashGeo = new THREE.RingGeometry(0.88, 2.15, 24, 1, -Math.PI * 0.44, Math.PI * 0.88);
     this.slashArcMat = new THREE.MeshBasicMaterial({
       color: 0x3ef0ff,
       transparent: true,
@@ -181,8 +181,7 @@ export class Player {
     this.ownedGeos.push(slashGeo);
     this.ownedMats.push(this.slashArcMat);
     this.slashArcMesh = new THREE.Mesh(slashGeo, this.slashArcMat);
-    this.slashArcMesh.rotation.x = -Math.PI * 0.5;
-    this.slashArcMesh.position.set(0, 1.08, -0.35);
+    this.slashArcMesh.position.set(0, 1.15, -0.55);
     this.slashArcMesh.visible = false;
     this.group.add(this.slashArcMesh);
 
@@ -363,8 +362,8 @@ export class Player {
   onJustParrySuccess(): void {
     this.parryWindowTimer = 0;
     this.parryWhiffTimer = 0;
-    this.parrySuccessFlashTimer = 0.45;
-    this.invulnTimer = Math.max(this.invulnTimer, 0.45);
+    this.parrySuccessFlashTimer = 0.5;
+    this.invulnTimer = Math.max(this.invulnTimer, 0.5);
     this.stamina = Math.min(
       GAME_CONSTANTS.PLAYER_MAX_STAMINA,
       this.stamina + GAME_CONSTANTS.PARRY_STAMINA_GAIN,
@@ -705,18 +704,18 @@ export class Player {
       this.facingYaw = Math.atan2(-(enemyPos.x - this.position.x), -(enemyPos.z - this.position.z));
     }
 
-    // Configure slash arc orientation for 1st / 2nd / 3rd hit
+    // Configure diagonal 3D slash arc orientation for 1st / 2nd / 3rd hit
     this.slashArcMesh.visible = true;
-    this.slashArcMesh.rotation.set(-Math.PI * 0.5, 0, 0);
     if (this.comboStep === 0) {
-      this.slashArcMesh.rotation.y = 0.32;
+      this.slashArcMesh.rotation.set(-0.68, 0.25, 0.42);
+      this.slashArcMesh.scale.setScalar(1.0);
     } else if (this.comboStep === 1) {
-      this.slashArcMesh.rotation.y = -0.34;
+      this.slashArcMesh.rotation.set(-0.68, -0.25, -0.42);
+      this.slashArcMesh.scale.setScalar(1.0);
     } else {
-      this.slashArcMesh.rotation.y = 0;
-      this.slashArcMesh.scale.setScalar(1.18);
+      this.slashArcMesh.rotation.set(-1.12, 0, 0.18);
+      this.slashArcMesh.scale.setScalar(1.22);
     }
-    if (this.comboStep !== 2) this.slashArcMesh.scale.setScalar(1.0);
 
     this.callbacks.onAttackSwing(this.comboStep);
     if (!this.attackBuffered) {
@@ -803,17 +802,18 @@ export class Player {
       targetPitch = -0.1;
       swordRot.set(-0.1, 0.08, -0.12);
     } else if (moveSpeedNorm > 0.1) {
-      const freq = dashing ? 13 : 9.5;
-      const bob = Math.abs(Math.sin(this.animTime * freq)) * (dashing ? 0.085 : 0.055);
+      const freq = dashing ? 14 : 10.5;
+      const bob = Math.abs(Math.sin(this.animTime * freq)) * (dashing ? 0.12 : 0.08);
       const sway = Math.sin(this.animTime * freq * 0.5);
       targetBodyY = bob;
-      targetPitch = dashing ? -0.2 : -0.1;
-      targetRoll = sway * 0.045;
+      targetPitch = dashing ? -0.24 : -0.14;
+      targetRoll = sway * 0.075;
       swordPos.y += bob * 0.5;
-      swordRot.x = -0.06 + sway * 0.14;
+      swordRot.x = 0.12 + sway * 0.18;
+      swordRot.z = sway * 0.1;
     } else {
       // Idle breathing
-      targetBodyY = Math.sin(this.animTime * 2.2) * 0.02;
+      targetBodyY = Math.sin(this.animTime * 2.2) * 0.025;
       swordPos.y += targetBodyY * 0.8;
     }
 

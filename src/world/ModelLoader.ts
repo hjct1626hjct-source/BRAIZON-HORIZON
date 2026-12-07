@@ -74,8 +74,8 @@ export class ModelLoader {
       // Offset sword down by 0.14m so player grips the hilt below the crossguard
       sword.root.position.set(0, -0.14, 0);
       swordGripPivot.add(sword.root);
-      // Ready stance: blade angled forward (-Z), upward (+Y), and slightly outward (+X), clear of cloak
-      swordGripPivot.rotation.set(-Math.PI * 0.32, -0.15, -0.22);
+      // Ready stance: blade angled diagonally forward (-Z) and downward (-Y) from right hand
+      swordGripPivot.rotation.set(-Math.PI * 0.68, -0.18, -0.24);
       player.weaponAnchor.add(swordGripPivot);
     }
 

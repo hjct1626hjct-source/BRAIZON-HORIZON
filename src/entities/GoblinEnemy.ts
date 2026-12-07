@@ -276,16 +276,21 @@ export class GoblinEnemy {
           this.facingYaw = this.lerpAngle(this.facingYaw, desiredYaw, 8 * dt);
         }
 
-        // Red flash visual cues
+        // Red flash visual cues + converging red parry-timing ring in final 0.25s
         const p = 1 - Math.max(0, this.stateTimer) / GAME_CONSTANTS.GOBLIN_TELEGRAPH_SEC;
         this.telegraphClubGlow.visible = true;
-        this.telegraphClubMat.opacity = 0.45 + Math.sin(p * Math.PI * 6) * 0.45;
-        this.telegraphClubGlow.scale.setScalar(0.85 + p * 0.65);
+        this.telegraphClubMat.opacity = 0.5 + Math.sin(p * Math.PI * 7) * 0.45;
+        this.telegraphClubGlow.scale.setScalar(0.9 + p * 0.75);
 
-        this.telegraphRing.visible = true;
-        this.telegraphRing.quaternion.copy(camera.quaternion);
-        this.telegraphRingMat.opacity = 0.9 - p * 0.2;
-        this.telegraphRing.scale.setScalar(1.5 - p * 0.75);
+        if (this.stateTimer <= 0.25) {
+          const ringP = 1 - Math.max(0, this.stateTimer) / 0.25;
+          this.telegraphRing.visible = true;
+          this.telegraphRing.quaternion.copy(camera.quaternion);
+          this.telegraphRingMat.opacity = 0.95;
+          this.telegraphRing.scale.setScalar(THREE.MathUtils.lerp(2.1, 0.55, ringP));
+        } else {
+          this.telegraphRing.visible = false;
+        }
 
         // Wind-up posture
         this.bodyPivot.rotation.x = THREE.MathUtils.lerp(this.bodyPivot.rotation.x, 0.28, 12 * dt);
@@ -399,18 +404,18 @@ export class GoblinEnemy {
     if (this.state === 'PATROL' || this.state === 'CHASE' || this.state === 'RECOVER') {
       const bob =
         movingSpeed > 0.1
-          ? Math.abs(Math.sin(this.animTime * 9)) * 0.06
-          : Math.sin(this.animTime * 2.5) * 0.02;
+          ? Math.abs(Math.sin(this.animTime * 10.5)) * 0.095
+          : Math.sin(this.animTime * 2.5) * 0.025;
       const hurtTilt = this.hurtFlashTimer > 0 ? 0.25 : 0;
       this.bodyPivot.position.y = bob;
       this.bodyPivot.rotation.x = THREE.MathUtils.lerp(
         this.bodyPivot.rotation.x,
-        (movingSpeed > 0.1 ? -0.09 : 0) + hurtTilt,
+        (movingSpeed > 0.1 ? -0.15 : 0) + hurtTilt,
         12 * dt,
       );
       this.bodyPivot.rotation.z = THREE.MathUtils.lerp(
         this.bodyPivot.rotation.z,
-        movingSpeed > 0.1 ? Math.sin(this.animTime * 4.5) * 0.06 : 0,
+        movingSpeed > 0.1 ? Math.sin(this.animTime * 5.25) * 0.09 : 0,
         12 * dt,
       );
     }
