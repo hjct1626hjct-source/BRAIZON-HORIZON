@@ -168,12 +168,15 @@ export class Player {
     this.wispGroup.add(coreMesh, this.wispRing1, this.wispRing2);
     this.group.add(this.wispGroup);
 
-    // Tilted 3D Crescent Slash Trail Mesh (not flat on floor)
-    const slashGeo = new THREE.RingGeometry(0.88, 2.15, 24, 1, -Math.PI * 0.44, Math.PI * 0.88);
+    // Sleek Crescent Blade-Tip Slash Trail (no pizza-slice flat disc)
+    const slashTex = this.createSlashTrailTexture();
+    const slashGeo = new THREE.PlaneGeometry(2.2, 2.2);
     this.slashArcMat = new THREE.MeshBasicMaterial({
-      color: 0x3ef0ff,
+      map: slashTex,
+      color: 0x52f4ff,
       transparent: true,
       opacity: 0,
+      alphaTest: 0.02,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -181,7 +184,7 @@ export class Player {
     this.ownedGeos.push(slashGeo);
     this.ownedMats.push(this.slashArcMat);
     this.slashArcMesh = new THREE.Mesh(slashGeo, this.slashArcMat);
-    this.slashArcMesh.position.set(0, 1.15, -0.55);
+    this.slashArcMesh.position.set(0, 1.15, -0.68);
     this.slashArcMesh.visible = false;
     this.group.add(this.slashArcMesh);
 
@@ -604,10 +607,10 @@ export class Player {
       moveSpeedNorm = 1.4;
     } else if (this.attackTimer > 0) {
       this.attackTimer = Math.max(0, this.attackTimer - stepDt);
-      // Slight forward lunge at start of swing
+      // Pronounced forward lunge at start of swing
       const elapsedAttack = this.attackDuration - this.attackTimer;
-      if (elapsedAttack < 0.14) {
-        const lunge = 2.6 * stepDt;
+      if (elapsedAttack < 0.16) {
+        const lunge = 4.0 * stepDt;
         this.position.x += -Math.sin(this.facingYaw) * lunge;
         this.position.z += -Math.cos(this.facingYaw) * lunge;
       }
@@ -690,6 +693,49 @@ export class Player {
     return hitBox;
   }
 
+  private createSlashTrailTexture(): THREE.CanvasTexture {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, size, size);
+
+    const cx = 128;
+    const cy = 128;
+    // Draw a thin, razor-sharp crescent arc along the outer blade-tip radius
+    const steps = 48;
+    const startA = -Math.PI * 0.72;
+    const endA = Math.PI * 0.22;
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps;
+      const t1 = (i + 1) / steps;
+      const a0 = THREE.MathUtils.lerp(startA, endA, t0);
+      const a1 = THREE.MathUtils.lerp(startA, endA, t1);
+      // Taper width from razor tail to bright leading edge
+      const alpha = Math.pow(t0, 1.8) * Math.sin(t0 * Math.PI) * 1.15;
+      const width = 2 + Math.sin(t0 * Math.PI) * 16;
+
+      ctx.strokeStyle = `rgba(110, 248, 255, ${Math.min(1, alpha).toFixed(3)})`;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 102, a0, a1);
+      ctx.stroke();
+
+      // Thin white-hot inner core
+      ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(0.95, alpha * 0.85).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, width * 0.35);
+      ctx.beginPath();
+      ctx.arc(cx, cy, 104, a0, a1);
+      ctx.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   private startAttack(enemyPos: THREE.Vector3 | null): void {
     this.attackDuration = this.comboStep === 2 ? 0.48 : 0.36;
     this.attackWindowStart = 0.08;
@@ -697,29 +743,28 @@ export class Player {
     this.attackTimer = this.attackDuration;
     this.comboResetTimer = 0.95;
     this.currentAttackHitId += 1;
-    this.slashAnimTimer = 0.24;
+    this.slashAnimTimer = 0.18;
 
     // Soft target assist toward nearby Goblin
     if (enemyPos && this.position.distanceTo(enemyPos) < 5.5) {
       this.facingYaw = Math.atan2(-(enemyPos.x - this.position.x), -(enemyPos.z - this.position.z));
     }
 
-    // Configure diagonal 3D slash arc orientation for 1st / 2nd / 3rd hit
+    // Configure diagonal 3D crescent blade-tip trail for 1st / 2nd / 3rd hit
     this.slashArcMesh.visible = true;
     if (this.comboStep === 0) {
-      this.slashArcMesh.rotation.set(-0.68, 0.25, 0.42);
-      this.slashArcMesh.scale.setScalar(1.0);
+      this.slashArcMesh.rotation.set(-0.85, 0.25, 0.55);
+      this.slashArcMesh.scale.set(1.0, 1.0, 1.0);
     } else if (this.comboStep === 1) {
-      this.slashArcMesh.rotation.set(-0.68, -0.25, -0.42);
-      this.slashArcMesh.scale.setScalar(1.0);
+      this.slashArcMesh.rotation.set(-0.85, -0.25, -0.55);
+      this.slashArcMesh.scale.set(-1.0, 1.0, 1.0);
     } else {
-      this.slashArcMesh.rotation.set(-1.12, 0, 0.18);
-      this.slashArcMesh.scale.setScalar(1.22);
+      this.slashArcMesh.rotation.set(-1.25, 0, 0.22);
+      this.slashArcMesh.scale.set(1.22, 1.22, 1.22);
     }
 
     this.callbacks.onAttackSwing(this.comboStep);
     if (!this.attackBuffered) {
-      // Advance combo index ready for next tap when current finishes
       this.comboResetTimer = 1.05;
     }
   }
@@ -729,19 +774,19 @@ export class Player {
 
     // Floating cyan companion orb with dual rotating rings
     this.wispGroup.position.set(
-      -0.56 + Math.sin(this.animTime * 2.2) * 0.04,
+      -0.54 + Math.sin(this.animTime * 2.2) * 0.04,
       1.54 + Math.sin(this.animTime * 3.1) * 0.06,
       0.12 + Math.cos(this.animTime * 1.9) * 0.04,
     );
     this.wispRing1.rotation.z += dt * 2.0;
     this.wispRing2.rotation.x -= dt * 2.5;
 
-    // Slash trail fade
+    // Sharp crescent slash trail fade
     if (this.slashAnimTimer > 0) {
       this.slashAnimTimer = Math.max(0, this.slashAnimTimer - dt);
-      const p = this.slashAnimTimer / 0.24;
-      this.slashArcMat.opacity = p * 0.85;
-      this.slashArcMesh.rotation.z = (this.comboStep === 1 ? -1 : 1) * (1 - p) * 1.1;
+      const p = this.slashAnimTimer / 0.18;
+      this.slashArcMat.opacity = p * 0.88;
+      this.slashArcMesh.rotation.z += (this.comboStep === 1 ? -1 : 1) * dt * 8.5;
       if (this.slashAnimTimer === 0) this.slashArcMesh.visible = false;
     }
 
@@ -780,20 +825,22 @@ export class Player {
       const t = 1 - this.attackTimer / this.attackDuration;
       const swing = Math.sin(Math.min(1, t * 1.25) * Math.PI);
       if (this.comboStep === 0) {
-        targetBodyYaw = THREE.MathUtils.lerp(-0.45, 0.55, t);
-        targetPitch = -0.14 * swing;
-        swordPos.set(0.34 - t * 0.48, 1.08, -0.32 - swing * 0.16);
-        swordRot.set(-0.35, THREE.MathUtils.lerp(-0.9, 1.15, t), 0.75);
-      } else if (this.comboStep === 1) {
-        targetBodyYaw = THREE.MathUtils.lerp(0.5, -0.55, t);
-        targetPitch = -0.14 * swing;
-        swordPos.set(-0.14 + t * 0.54, 1.1, -0.34 - swing * 0.16);
-        swordRot.set(-0.35, THREE.MathUtils.lerp(1.0, -1.05, t), -0.8);
-      } else {
-        targetBodyYaw = THREE.MathUtils.lerp(-0.65, 0.75, t);
+        targetBodyYaw = THREE.MathUtils.lerp(-0.68, 0.72, t);
         targetPitch = -0.22 * swing;
-        swordPos.set(0.28 - t * 0.42, 1.18 - t * 0.22, -0.38);
-        swordRot.set(-0.55, THREE.MathUtils.lerp(-1.15, 1.2, t), 0.45);
+        targetRoll = -0.1 * swing;
+        swordPos.set(0.36 - t * 0.56, 1.1, -0.36 - swing * 0.2);
+        swordRot.set(-0.45, THREE.MathUtils.lerp(-1.1, 1.25, t), 0.85);
+      } else if (this.comboStep === 1) {
+        targetBodyYaw = THREE.MathUtils.lerp(0.68, -0.72, t);
+        targetPitch = -0.22 * swing;
+        targetRoll = 0.1 * swing;
+        swordPos.set(-0.18 + t * 0.62, 1.12, -0.38 - swing * 0.2);
+        swordRot.set(-0.45, THREE.MathUtils.lerp(1.15, -1.15, t), -0.85);
+      } else {
+        targetBodyYaw = THREE.MathUtils.lerp(-0.82, 0.88, t);
+        targetPitch = -0.3 * swing;
+        swordPos.set(0.32 - t * 0.5, 1.2 - t * 0.26, -0.42);
+        swordRot.set(-0.65, THREE.MathUtils.lerp(-1.3, 1.35, t), 0.52);
       }
     } else if (this.hurtAnimTimer > 0) {
       targetPitch = 0.26;

@@ -617,7 +617,7 @@ canvas.game-canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   opacity: 0;
   transform: translateY(-6px);
   transition: opacity 0.22s ease, transform 0.22s ease;
@@ -632,6 +632,8 @@ canvas.game-canvas {
   font-family: var(--font-ui);
   font-size: 17px;
   font-weight: 800;
+  line-height: 1.1;
+  margin-bottom: 2px;
   letter-spacing: 0.2em;
   color: #ffe4e6;
   -webkit-text-stroke: 1px rgba(18, 6, 8, 0.98);

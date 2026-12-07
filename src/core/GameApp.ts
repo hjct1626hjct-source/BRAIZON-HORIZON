@@ -69,7 +69,7 @@ export class GameApp {
   private runTimerSec = 0;
   private parryCount = 0;
   private checkpointSavedThisRun = false;
-  private freeRoamClearCooldown = 0;
+  private waitForGateExitInFreeRoam = false;
 
   // Transition & juice timers
   private transitionElapsed = 0;
@@ -323,7 +323,7 @@ export class GameApp {
     this.parryCount = 0;
     this.hitStopTimer = 0;
     this.parrySlowMoTimer = 0;
-    this.freeRoamClearCooldown = 0;
+    this.waitForGateExitInFreeRoam = false;
     this.stage.setClearGateOpen(false);
     this.goblin.reset();
 
@@ -382,7 +382,7 @@ export class GameApp {
     this.resultModal.hide();
     this.hitStopTimer = 0;
     this.parrySlowMoTimer = 0;
-    this.freeRoamClearCooldown = 0;
+    this.waitForGateExitInFreeRoam = false;
     this.stage.setClearGateOpen(false);
     this.goblin.reset();
 
@@ -406,7 +406,7 @@ export class GameApp {
 
   private handleFreeRoam(): void {
     this.resultModal.hide();
-    this.freeRoamClearCooldown = 2.5;
+    this.waitForGateExitInFreeRoam = true;
     this.stage.setClearGateOpen(true);
     this.state = 'PLAYING';
     this.hudUI.setVisible(true);
@@ -628,15 +628,20 @@ export class GameApp {
       this.hudUI.showToast('チェックポイント保存：森の遺跡広場');
     }
 
-    // Optional Clear Gate re-trigger when walking into portal in Free Roam
-    if (this.freeRoamClearCooldown > 0) {
-      this.freeRoamClearCooldown = Math.max(0, this.freeRoamClearCooldown - realDt);
-    } else if (this.goblin.state === 'DEAD' && this.stage.isInsideClearGate(this.player.position)) {
-      this.state = 'CLEAR';
-      this.input.setGameplayActive(false);
-      this.hudUI.setVisible(false);
-      this.resultModal.showClear(this.runTimerSec, this.parryCount);
-      return;
+    // Optional Clear Gate re-trigger when walking into portal in Free Roam (only after leaving gate once)
+    if (this.goblin.state === 'DEAD') {
+      const insideGate = this.stage.isInsideClearGate(this.player.position);
+      if (this.waitForGateExitInFreeRoam) {
+        if (!insideGate) {
+          this.waitForGateExitInFreeRoam = false;
+        }
+      } else if (insideGate) {
+        this.state = 'CLEAR';
+        this.input.setGameplayActive(false);
+        this.hudUI.setVisible(false);
+        this.resultModal.showClear(this.runTimerSec, this.parryCount);
+        return;
+      }
     }
 
     // Update HUD

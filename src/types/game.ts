@@ -108,7 +108,7 @@ export const GAME_CONSTANTS = {
   CLEAR_GATE_POS: [0, 0, -63] as const,
 
   // Camera
-  TITLE_CAM_POS: [-3.6, 2.5, 4.4] as const,
-  TITLE_CAM_LOOK: [1.4, 1.4, -18] as const,
+  TITLE_CAM_POS: [-4.6, 2.35, 3.6] as const,
+  TITLE_CAM_LOOK: [2.4, 1.35, -18] as const,
   TITLE_TRANSITION_SEC: 1.0,
 } as const;
