@@ -8,7 +8,6 @@ export default defineConfig({
       output: {
         manualChunks: {
           three: ['three'],
-          meshoptimizer: ['meshoptimizer'],
         },
       },
     },
