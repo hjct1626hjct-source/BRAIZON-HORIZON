@@ -214,6 +214,7 @@ canvas.game-canvas {
 .title-screen {
   position: fixed;
   inset: 0;
+  height: 100dvh;
   z-index: 40;
   pointer-events: none;
   display: flex;
@@ -222,7 +223,7 @@ canvas.game-canvas {
   padding:
     calc(18px + var(--safe-top))
     calc(22px + var(--safe-right))
-    calc(18px + var(--safe-bottom))
+    0px
     calc(22px + var(--safe-left));
   background: linear-gradient(
     180deg,
@@ -253,22 +254,24 @@ canvas.game-canvas {
   text-align: center;
   pointer-events: none;
   width: 92vw;
+  max-width: 92vw;
 }
 
 .title-logo-line {
   display: block;
   font-family: var(--font-display);
   font-weight: 800;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.08em;
   line-height: 1.04;
+  white-space: nowrap;
   text-transform: uppercase;
   filter: drop-shadow(0 4px 12px rgba(7, 12, 22, 0.85)) drop-shadow(0 0 22px rgba(0, 234, 255, 0.28));
 }
 
 .title-logo-blaze {
-  font-size: clamp(38px, 6vw, 74px);
+  font-size: clamp(2rem, 8vw, 5rem);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.08em;
   background: linear-gradient(90deg, #f5c87a, #7ef5ff);
   -webkit-background-clip: text;
   background-clip: text;
@@ -276,9 +279,9 @@ canvas.game-canvas {
 }
 
 .title-logo-horizon {
-  font-size: clamp(38px, 6vw, 74px);
+  font-size: clamp(2rem, 8vw, 5rem);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.08em;
   background: linear-gradient(90deg, #f5c87a, #7ef5ff);
   -webkit-background-clip: text;
   background-clip: text;
@@ -291,7 +294,8 @@ canvas.game-canvas {
   align-items: flex-end;
   justify-content: center;
   width: 100%;
-  padding-bottom: clamp(8px, 3dvh, 28px);
+  margin-top: auto;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
 }
 
 .title-btn-group {
@@ -675,7 +679,7 @@ canvas.game-canvas {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  width: min(480px, 52vw);
+  width: min(420px, 38vw);
   text-align: center;
 }
 
@@ -1087,12 +1091,15 @@ canvas.game-canvas {
   color: #ffffff;
   text-shadow: 0 0 12px var(--cyan-glow);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.2, 1.3, 0.4, 1);
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.2, 1.3, 0.4, 1), visibility 0s linear 0.2s;
 }
 
 .parry-banner.show {
   opacity: 1;
+  visibility: visible;
+  transition: opacity 0.18s ease, transform 0.2s cubic-bezier(0.2, 1.3, 0.4, 1);
   transform: translate(-50%, -50%) scale(1);
 }
 
@@ -1411,6 +1418,11 @@ canvas.game-canvas {
   }
 }
 
+@media (max-width: 1100px) {
+  .hud-top-center { top: calc(104px + var(--safe-top)); width: min(92vw, 480px); }
+  .objective-banner { font-size: 13px; white-space: normal; }
+}
+
 /* ===== Step1.5: portrait HUD (no overlap / no top clipping) ===== */
 .title-bg-layer { background: transparent; }
 .title-bg-vignette { opacity: 0.35; }
@@ -1438,5 +1450,66 @@ canvas.game-canvas {
   .goblin-name { font-size: 16px; }
   .action-cluster { transform: scale(0.82); transform-origin: bottom right; }
   .joystick-zone { width: 118px; height: 118px; }
-  .title-logo-line { font-size: clamp(40px, 13vw, 72px); }
+  .title-logo-line { font-size: min(11vw, 64px); letter-spacing: 0.08em; }
+  .title-logo-wrap { width: 92vw; max-width: 92vw; }
+  .title-bottom-area { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+  .title-btn-group { max-width: 92vw; }
+  .title-action-btn { width: min(180px, 42vw); }
+}
+
+/* ===== Ability grant banner (wire = ruins' power, magnet-catch style) ===== */
+.ability-banner {
+  position: fixed;
+  top: 34%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 66;
+  width: min(92vw, 560px);
+  padding: 22px 28px 20px;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(0, 200, 238, 0.28) 0%, rgba(0, 60, 90, 0.55) 55%, rgba(4, 16, 28, 0.0) 78%);
+  border-top: 1.5px solid rgba(110, 231, 255, 0.85);
+  border-bottom: 1.5px solid rgba(110, 231, 255, 0.85);
+  box-shadow: 0 0 44px rgba(0, 234, 255, 0.45), inset 0 0 34px rgba(0, 200, 238, 0.25);
+}
+.ability-banner.show {
+  visibility: visible;
+  animation: abilityGrant 3s ease forwards;
+}
+.ability-banner-kicker {
+  font-family: var(--font-jp);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.5em;
+  text-indent: 0.5em;
+  color: #9beeff;
+  text-shadow: 0 0 12px var(--cyan-glow);
+}
+.ability-banner-title {
+  margin-top: 6px;
+  font-family: var(--font-jp);
+  font-size: clamp(24px, 5.5vw, 38px);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow: 0 0 18px var(--cyan-glow), 0 2px 8px rgba(0,0,0,0.8);
+}
+.ability-banner-sub {
+  margin-top: 8px;
+  font-family: var(--font-jp);
+  font-size: clamp(12px, 2.6vw, 15px);
+  font-weight: 600;
+  color: #d8f6ff;
+  text-shadow: 0 1px 6px rgba(0,0,0,0.9);
+}
+@keyframes abilityGrant {
+  0% { opacity: 0; transform: translate(-50%, -42%) scale(0.94); filter: brightness(2.2); }
+  12% { opacity: 1; transform: translate(-50%, -50%) scale(1); filter: brightness(1.25); }
+  22% { filter: brightness(1); }
+  82% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -54%) scale(0.99); }
 }
