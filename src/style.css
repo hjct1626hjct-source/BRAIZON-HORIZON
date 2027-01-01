@@ -1410,3 +1410,33 @@ canvas.game-canvas {
     width: 46vw;
   }
 }
+
+/* ===== Step1.5: portrait HUD (no overlap / no top clipping) ===== */
+.title-bg-layer { background: transparent; }
+.title-bg-vignette { opacity: 0.35; }
+@media (orientation: portrait) {
+  .hud-top-left { top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left)); gap: 6px; max-width: 58vw; }
+  .portrait-frame { width: 46px; height: 46px; border-width: 2px; }
+  .player-bars-row { gap: 7px; }
+  .status-bars-col { width: auto; gap: 5px; }
+  .bar-track-wrap { width: min(30vw, 150px); }
+  .bar-track-wrap.stamina-wrap { width: min(28vw, 120px); max-width: 120px; }
+  .bar-inline-label { font-size: 9px; min-width: 40px; letter-spacing: 0; }
+  .hud-top-right { top: calc(8px + var(--safe-top)); right: calc(8px + var(--safe-right)); gap: 6px; }
+  .minimap-bezel { width: 72px; height: 72px; border-width: 2px; }
+  .weapon-bar-3 { display: none; }
+  .quick-slots-row .hud-circle-disc.burst-disc,
+  .quick-slots-row .hud-circle-disc.potion-disc { width: 40px; height: 40px; }
+  .quick-slots-row .hud-slot-caption { display: none; }
+  .hud-top-center {
+    top: calc(108px + var(--safe-top));
+    width: min(92vw, 480px);
+    gap: 4px;
+  }
+  .objective-banner { font-size: 13px; white-space: normal; }
+  .goblin-bar-panel { width: min(78vw, 340px); }
+  .goblin-name { font-size: 16px; }
+  .action-cluster { transform: scale(0.82); transform-origin: bottom right; }
+  .joystick-zone { width: 118px; height: 118px; }
+  .title-logo-line { font-size: clamp(40px, 13vw, 72px); }
+}
