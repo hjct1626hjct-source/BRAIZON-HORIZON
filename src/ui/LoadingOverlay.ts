@@ -25,6 +25,19 @@ export class LoadingOverlay {
     this.percentEl.textContent = `${pct}%`;
   }
 
+  showError(): void {
+    this.element.classList.remove('fade-out', 'hidden');
+    this.percentEl.textContent = '読み込みに失敗しました';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '再読み込み';
+    btn.style.cssText =
+      'margin-top:16px;padding:10px 28px;font-size:15px;font-weight:700;' +
+      'color:#0b1220;background:#7dd3fc;border:none;border-radius:999px;cursor:pointer;';
+    btn.addEventListener('click', () => window.location.reload());
+    this.element.appendChild(btn);
+  }
+
   hide(): void {
     this.setProgress(1);
     this.element.classList.add('fade-out');
