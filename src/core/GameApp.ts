@@ -260,7 +260,7 @@ export class GameApp {
       onChasmFall: (safePos) => {
         this.hudUI.triggerChasmFade();
         this.player.position.copy(safePos);
-        this.player.snapFollowCamera(this.camera);
+        this.player.snapFollowCamera(this.camera, this.stage);
         this.hudUI.showToast('崖下から復帰した');
       },
     });
@@ -330,6 +330,7 @@ export class GameApp {
     this.player.resetForNewGame();
     this.goblin.reset();
     this.stage.setClearGateOpen(false);
+    this.stage.setWirePickupTaken(false);
 
     this.camera.position.set(...GAME_CONSTANTS.TITLE_CAM_POS);
     this.camera.lookAt(...GAME_CONSTANTS.TITLE_CAM_LOOK);
@@ -365,10 +366,11 @@ export class GameApp {
       this.player.resetForNewGame();
       this.checkpointSavedThisRun = false;
     }
+    this.stage.setWirePickupTaken(this.player.hasWire);
 
     this.transitionFromPos.copy(this.camera.position);
     this.transitionFromLook.set(...GAME_CONSTANTS.TITLE_CAM_LOOK);
-    const snap = this.player.getFollowCameraSnapshot();
+    const snap = this.player.getFollowCameraSnapshot(this.stage);
     this.transitionToPos.copy(snap.pos);
     this.transitionToLook.copy(snap.look);
     this.transitionElapsed = 0;
@@ -428,8 +430,9 @@ export class GameApp {
       this.player.resetForNewGame();
       this.checkpointSavedThisRun = false;
     }
+    this.stage.setWirePickupTaken(this.player.hasWire);
 
-    this.player.snapFollowCamera(this.camera);
+    this.player.snapFollowCamera(this.camera, this.stage);
     this.state = 'PLAYING';
     this.hudUI.setVisible(true);
     this.input.setGameplayActive(true);
@@ -582,7 +585,7 @@ export class GameApp {
       this.camera.lookAt(look);
 
       if (t >= 1) {
-        this.player.snapFollowCamera(this.camera);
+        this.player.snapFollowCamera(this.camera, this.stage);
         this.state = 'PLAYING';
         this.hudUI.setVisible(true);
         this.input.setGameplayActive(true);
@@ -641,8 +644,18 @@ export class GameApp {
       potionPressed: this.input.consumePotion(),
     });
 
+    // Wire device pickup by the highland ruins (auto-acquire on approach).
+    if (!this.player.hasWire &&
+        this.player.position.distanceTo(this.stage.wirePickupPos) < 1.7) {
+      this.player.hasWire = true;
+      this.stage.setWirePickupTaken(true);
+      this.saveManager.saveWireAcquired();
+      this.audio.playClear();
+      this.hudUI.showAbilityBanner();
+    }
+
     this.goblin.update(simDt, this.player, this.stage, attackHitbox, this.camera);
-    this.player.updateCamera(this.camera, realDt);
+    this.player.updateCamera(this.camera, realDt, this.stage);
 
     this.followShadowFrustum();
 
@@ -677,9 +690,11 @@ export class GameApp {
       : '右クリック / Q でジャストパリィ';
     const objectiveText = !goblinAlive
       ? 'クリアゲートが開いた！奥の青い光をくぐれ'
-      : this.player.position.z < -34
-        ? `目標: ゴブリンを倒せ（${parryHint}）`
-        : '目標: ワイヤーで谷を渡り、ゴブリンを倒せ';
+      : !this.player.hasWire
+        ? '目標: 高台遺跡で青く光る装置を調べ、遺跡の力を授かれ'
+        : this.player.position.z < -34
+          ? `目標: ゴブリンを倒せ（${parryHint}）`
+          : '目標: ワイヤーで谷を渡り、ゴブリンを倒せ';
 
     this.hudUI.update(realDt, {
       playerHp: this.player.hp,
@@ -695,6 +710,7 @@ export class GameApp {
       goblinAlive,
       goblinEngaged: this.goblin.isEngaged(this.player.position),
       wireLocked: this.player.canLockWire(this.stage, this.camera),
+      hasWire: this.player.hasWire,
       wireAnchorPos: this.stage.wireAnchorPos,
       objectiveText,
     }, this.camera);

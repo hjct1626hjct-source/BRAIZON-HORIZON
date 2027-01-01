@@ -22,6 +22,7 @@ export class SaveManager {
       checkpoint: null,
       bestClearTimeSec: null,
       cleared: false,
+      wireAcquired: false,
     };
   }
 
@@ -76,6 +77,8 @@ export class SaveManager {
         checkpoint,
         bestClearTimeSec,
         cleared: parsed.cleared === true || bestClearTimeSec !== null,
+        // Old saves with an Area3 checkpoint must already own the wire.
+        wireAcquired: parsed.wireAcquired === true || Boolean(checkpoint?.reachedArea3),
       };
     } catch {
       return this.createDefault();
@@ -122,6 +125,15 @@ export class SaveManager {
     if (this.data.bestClearTimeSec === null || seconds < this.data.bestClearTimeSec) {
       this.data.bestClearTimeSec = seconds;
     }
+    this.persist();
+  }
+
+  hasWire(): boolean {
+    return this.data.wireAcquired;
+  }
+
+  saveWireAcquired(): void {
+    this.data.wireAcquired = true;
     this.persist();
   }
 
