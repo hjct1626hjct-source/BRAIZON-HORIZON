@@ -34,6 +34,11 @@ export class Player {
 
   private anim: AnimController;
   private animTime = 0;
+  private leftUpLeg: THREE.Object3D | null = null;
+  private rightUpLeg: THREE.Object3D | null = null;
+  private idleLegBlend = 0;
+  private wireLean = 0;
+  hasWire = false;
   private moveVel = new THREE.Vector3();
   private attackLift = 0;
 
@@ -115,6 +120,10 @@ export class Player {
       this.swordDefaultRot.copy(this.weaponAnchor.rotation);
     }
 
+    this.group.traverse((child) => {
+      if (/^mixamorig:?LeftUpLeg$/.test(child.name)) this.leftUpLeg = child;
+      if (/^mixamorig:?RightUpLeg$/.test(child.name)) this.rightUpLeg = child;
+    });
     this.anim = new AnimController(this.group, asset.clips);
     this.anim.play('Idle', { fade: 0 });
 
@@ -247,6 +256,7 @@ export class Player {
   }
 
   resetForNewGame(): void {
+    this.hasWire = false;
     this.position.set(...GAME_CONSTANTS.PLAYER_START_POS);
     this.lastSafeGroundPos.set(...GAME_CONSTANTS.AREA1_SAFE_POS);
     this.resetCommonState();
@@ -256,6 +266,7 @@ export class Player {
   }
 
   resetAtArea3Checkpoint(): void {
+    this.hasWire = true;
     this.position.set(...GAME_CONSTANTS.AREA3_SAFE_POS);
     this.lastSafeGroundPos.set(...GAME_CONSTANTS.AREA3_SAFE_POS);
     this.resetCommonState();
@@ -285,6 +296,7 @@ export class Player {
     this.parrySuccessFlashTimer = 0;
     this.wireActive = false;
     this.wireTimer = 0;
+    this.wireLean = 0;
     this.wireBeamMesh.visible = false;
     this.slashArcMesh.visible = false;
     this.parryShieldMesh.visible = false;
@@ -299,19 +311,19 @@ export class Player {
     this.syncTransform();
   }
 
-  snapFollowCamera(camera: THREE.PerspectiveCamera): void {
-    const desired = this.computeFollowCameraDesired();
+  snapFollowCamera(camera: THREE.PerspectiveCamera, stage?: Step1Stage): void {
+    const desired = this.computeFollowCameraDesired(stage);
     this.camCurrentPos.copy(desired.pos);
     this.camLookCurrent.copy(desired.look);
     camera.position.copy(desired.pos);
     camera.lookAt(desired.look);
   }
 
-  getFollowCameraSnapshot(): { pos: THREE.Vector3; look: THREE.Vector3 } {
-    return this.computeFollowCameraDesired();
+  getFollowCameraSnapshot(stage?: Step1Stage): { pos: THREE.Vector3; look: THREE.Vector3 } {
+    return this.computeFollowCameraDesired(stage);
   }
 
-  private computeFollowCameraDesired(): { pos: THREE.Vector3; look: THREE.Vector3 } {
+  private computeFollowCameraDesired(stage?: Step1Stage): { pos: THREE.Vector3; look: THREE.Vector3 } {
     const dist = 5.4;
     const horiz = Math.cos(this.cameraPitch) * dist;
     const vert = Math.sin(this.cameraPitch) * dist + 1.55;
@@ -321,10 +333,28 @@ export class Player {
     const camY = Math.max(this.position.y + 0.65, this.position.y + vert);
 
     this.camTarget.set(this.position.x, this.position.y + 1.32, this.position.z);
-    return {
-      pos: new THREE.Vector3(camX, camY, camZ),
-      look: this.camTarget.clone(),
-    };
+    const pos = new THREE.Vector3(camX, camY, camZ);
+    if (stage) {
+      // Terrain avoidance: sample the sight line; if ground (canyon lip,
+      // slope) blocks it, pull the camera in toward the player and lift
+      // it above the local terrain so it never sits inside rock.
+      let pull = 1;
+      for (let i = 2; i <= 10; i++) {
+        const t = i / 10;
+        const sx = THREE.MathUtils.lerp(this.camTarget.x, pos.x, t);
+        const sz = THREE.MathUtils.lerp(this.camTarget.z, pos.z, t);
+        const sy = THREE.MathUtils.lerp(this.camTarget.y, pos.y, t);
+        if (stage.terrainHeight(sx, sz) + 0.45 > sy) { pull = Math.max(0.32, (i - 1) / 10); break; }
+      }
+      if (pull < 1) {
+        pos.x = THREE.MathUtils.lerp(this.camTarget.x, pos.x, pull);
+        pos.z = THREE.MathUtils.lerp(this.camTarget.z, pos.z, pull);
+        pos.y = Math.max(pos.y, stage.terrainHeight(pos.x, pos.z) + 0.7);
+      }
+      pos.y = Math.max(pos.y, stage.terrainHeight(pos.x, pos.z) + 0.45);
+      stage.pushCameraOut(pos);
+    }
+    return { pos, look: this.camTarget.clone() };
   }
 
   updateTitleIdle(dt: number, elapsed: number): void {
@@ -340,6 +370,29 @@ export class Player {
     this.wispRing1.rotation.z += dt * 1.6;
     this.wispRing2.rotation.x -= dt * 2.1;
     this.anim.update(dt);
+    this.applyIdleLegCorrection(dt, true);
+  }
+
+  /**
+   * Idle clip stands with legs splayed outward; rotate both UpLegs inward
+   * ~12deg, only while Idle is (nearly) the playing clip. Applied after
+   * mixer update as a parent-space Z premultiply (Hips space: left leg
+   * inward = -Z rotation, right leg inward = +Z).
+   */
+  private applyIdleLegCorrection(dt: number, idleActive: boolean): void {
+    const target = idleActive ? 1 : 0;
+    this.idleLegBlend += (target - this.idleLegBlend) * Math.min(1, 8 * dt);
+    const ang = 0.21 * this.idleLegBlend;
+    if (ang < 0.001) return;
+    const q = new THREE.Quaternion();
+    if (this.leftUpLeg) {
+      q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -ang);
+      this.leftUpLeg.quaternion.premultiply(q);
+    }
+    if (this.rightUpLeg) {
+      q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), ang);
+      this.rightUpLeg.quaternion.premultiply(q);
+    }
   }
 
   applyLookDelta(dx: number, dy: number, sensitivity: number): void {
@@ -349,8 +402,8 @@ export class Player {
     this.cameraPitch = Math.max(-0.42, Math.min(0.82, this.cameraPitch + dy * pitchRate));
   }
 
-  updateCamera(camera: THREE.PerspectiveCamera, dt: number): void {
-    const desired = this.computeFollowCameraDesired();
+  updateCamera(camera: THREE.PerspectiveCamera, dt: number, stage?: Step1Stage): void {
+    const desired = this.computeFollowCameraDesired(stage);
     const smooth = 1 - Math.exp(-13 * dt);
     this.camCurrentPos.lerp(desired.pos, smooth);
     this.camLookCurrent.lerp(desired.look, smooth);
@@ -371,7 +424,7 @@ export class Player {
   }
 
   canLockWire(stage: Step1Stage, camera: THREE.PerspectiveCamera): boolean {
-    if (this.dead || this.wireActive) return false;
+    if (this.dead || this.wireActive || !this.hasWire) return false;
     const dist = this.position.distanceTo(stage.wireAnchorPos);
     if (dist > GAME_CONSTANTS.WIRE_RANGE) return false;
 
@@ -527,12 +580,28 @@ export class Player {
         this.facingYaw = Math.atan2(-dir.x, -dir.z);
       }
 
-      // Position & orient sharp 3D wire line between player's right hand and anchor
-      const handOffset = new THREE.Vector3(0.32, 1.05, -0.25).applyAxisAngle(
-        new THREE.Vector3(0, 1, 0),
-        this.facingYaw,
-      );
-      const handWorld = this.position.clone().add(handOffset);
+      // 3-phase pose: grab (0-0.18s) -> glide lean (0.18-0.78s, ~20deg
+      // forward) -> release/brace (0.78-0.95s, lean eases out).
+      const wt = this.wireTimer;
+      const leanTarget = wt < 0.18
+        ? -0.12 * (wt / 0.18)
+        : wt < 0.78
+          ? -0.36
+          : -0.36 * Math.max(0, 1 - (wt - 0.78) / 0.17) - 0.04;
+      this.wireLean = THREE.MathUtils.lerp(this.wireLean, leanTarget, Math.min(1, 12 * stepDt));
+      // Speed FOV kick peaking mid-flight (+10deg), restored after landing.
+      const targetFov = 55 + Math.sin(t * Math.PI) * 10;
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, Math.min(1, 10 * stepDt));
+        camera.updateProjectionMatrix();
+      }
+
+      // Beam starts at the actual right-hand bone world position.
+      this.syncTransform();
+      this.group.updateMatrixWorld(true);
+      const handWorld = new THREE.Vector3();
+      if (this.weaponAnchor) this.weaponAnchor.getWorldPosition(handWorld);
+      else handWorld.copy(this.position).add(new THREE.Vector3(0.32, 1.05, -0.25));
       const beamVec = stage.wireAnchorPos.clone().sub(handWorld);
       const len = beamVec.length();
       if (len > 0.05) {
@@ -549,11 +618,12 @@ export class Player {
         this.wireActive = false;
         this.wireBeamMesh.visible = false;
         this.position.copy(this.wireEndPos);
+        this.position.y = stage.terrainHeight(this.position.x, this.position.z);
         this.velocityY = 0;
         this.grounded = true;
+        this.anim.play('Idle', { fade: 0.12 });
       }
 
-      this.anim.play('Jump', { fade: 0.12, timeScale: 1.1 });
       this.updateProceduralVisuals(stepDt, 0, false);
       this.syncTransform();
       return hitBox;
@@ -566,11 +636,18 @@ export class Player {
       this.attackTimer = 0;
       this.dodgeTimer = 0;
       this.wireStartPos.copy(this.position);
-      const landZ = this.position.z > -26 ? -36.2 : -15.8;
+      const landZ = this.position.z > -26 ? -38.2 : -15.8;
       this.wireEndPos.set(0, stage.terrainHeight(0, landZ), landZ);
+      // One Jump clip stretched over the whole ride (not restarted per frame).
+      this.anim.play('Jump', { fade: 0.1, once: true, restart: true, timeScale: 2.5 });
       this.callbacks.onWireShoot();
       this.syncTransform();
       return hitBox;
+    }
+
+    if (Math.abs(camera.fov - 55) > 0.05) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 55, Math.min(1, 8 * stepDt));
+      camera.updateProjectionMatrix();
     }
 
     // Compute camera-relative desired move vector on XZ
@@ -631,15 +708,15 @@ export class Player {
       }
     }
 
-    // Locomotion & horizontal velocity
-    let moveSpeedNorm = 0;
+    // Locomotion & horizontal velocity (actual m/s, drives Walk/Run blend)
+    let moveSpeed = 0;
     let dashing = false;
 
     if (this.dodgeTimer > 0) {
       this.dodgeTimer = Math.max(0, this.dodgeTimer - stepDt);
       this.position.x += this.dodgeDir.x * GAME_CONSTANTS.DODGE_SPEED * stepDt;
       this.position.z += this.dodgeDir.z * GAME_CONSTANTS.DODGE_SPEED * stepDt;
-      moveSpeedNorm = 1.4;
+      moveSpeed = GAME_CONSTANTS.DODGE_SPEED;
     } else if (this.attackTimer > 0) {
       this.attackTimer = Math.max(0, this.attackTimer - stepDt);
       // Pronounced forward lunge at start of swing
@@ -662,7 +739,7 @@ export class Player {
       }
     } else if (this.parryWindowTimer > 0 || this.parryWhiffTimer > 0) {
       // Rooted briefly during guard/whiff
-      moveSpeedNorm = 0;
+      moveSpeed = 0;
     } else if (hasMove) {
       const wantsDash = input.dashHeld && this.stamina > 1;
       if (wantsDash) {
@@ -676,7 +753,7 @@ export class Player {
       this.moveVel.z += (moveWorld.z * speed - this.moveVel.z) * accel;
       this.position.x += this.moveVel.x * stepDt;
       this.position.z += this.moveVel.z * stepDt;
-      moveSpeedNorm = dashing ? 1.5 : 1.0;
+      moveSpeed = Math.hypot(this.moveVel.x, this.moveVel.z);
 
       const targetYaw = Math.atan2(-moveWorld.x, -moveWorld.z);
       this.facingYaw = this.lerpAngle(this.facingYaw, targetYaw, 14 * stepDt);
@@ -724,8 +801,16 @@ export class Player {
       }
     }
 
-    // Vertical gravity & ground clamp
-    const groundY = stage.getGroundHeight(this.position.x, this.position.z);
+    // Vertical gravity & ground clamp. Footprint max prevents waist-deep
+    // burial where the coarse terrain mesh interpolates above the analytic
+    // height on steep slopes.
+    const groundY = Math.max(
+      stage.getGroundHeight(this.position.x, this.position.z),
+      stage.getGroundHeight(this.position.x + 0.32, this.position.z),
+      stage.getGroundHeight(this.position.x - 0.32, this.position.z),
+      stage.getGroundHeight(this.position.x, this.position.z + 0.32),
+      stage.getGroundHeight(this.position.x, this.position.z - 0.32),
+    );
     this.velocityY += GAME_CONSTANTS.GRAVITY * stepDt;
     this.position.y += this.velocityY * stepDt;
 
@@ -736,7 +821,7 @@ export class Player {
       // Record safe respawn spot near bridge edge
       if (this.position.z > -18) {
         this.lastSafeGroundPos.set(...GAME_CONSTANTS.AREA1_SAFE_POS);
-      } else if (this.position.z < -34) {
+      } else if (this.position.z < -37) {
         this.lastSafeGroundPos.set(...GAME_CONSTANTS.AREA3_SAFE_POS);
       }
     } else if (!Number.isFinite(groundY) || this.position.y > groundY + 0.05) {
@@ -758,7 +843,10 @@ export class Player {
       this.shadowBlob.scale.setScalar(heightRatio);
     }
 
-    this.updateProceduralVisuals(stepDt, moveSpeedNorm, dashing);
+    if (this.dodgeTimer <= 0 && this.attackTimer <= 0) {
+      moveSpeed = Math.max(moveSpeed, Math.hypot(this.moveVel.x, this.moveVel.z) * (hasMove ? 1 : 0.6));
+    }
+    this.updateProceduralVisuals(stepDt, moveSpeed, dashing);
     this.syncTransform();
     return hitBox;
   }
@@ -850,7 +938,7 @@ export class Player {
     }
   }
 
-  private updateProceduralVisuals(dt: number, moveSpeedNorm: number, dashing: boolean): void {
+  private updateProceduralVisuals(dt: number, moveSpeed: number, _dashing: boolean): void {
     // Animation state selection (one-shots are triggered at input time and
     // must not be overridden until their timers finish).
     const busy = this.attackTimer > 0 || this.dodgeTimer > 0 ||
@@ -858,20 +946,29 @@ export class Player {
     if (!busy && !this.dead) {
       if (!this.grounded && !this.wireActive) {
         this.anim.play('Jump', { fade: 0.12, timeScale: 1.2 });
-      } else if (moveSpeedNorm > 0.1) {
-        // Running clip base speed ~5.5 m/s: walk 4.5 -> 0.82, dash 8.0 -> 1.45.
-        this.anim.play('Running', { fade: 0.16, timeScale: dashing ? 1.45 : 0.82 });
-      } else {
+      } else if (moveSpeed > 0.25 && !this.wireActive) {
+        // 3-stage locomotion on actual speed: Walk clip (base ~1.5 m/s) up
+        // to ~2.5 m/s, blending into Running (base ~5.5 m/s; 4.5 -> 0.82,
+        // dash 8.0 -> 1.45) across 2.0-3.2 m/s.
+        const wRun = THREE.MathUtils.smoothstep(moveSpeed, 2.0, 3.2);
+        this.anim.blendPair('Walk', 'Running', wRun,
+          Math.max(0.35, Math.min(1.8, moveSpeed / 1.5)),
+          Math.max(0.4, moveSpeed / 5.5));
+      } else if (!this.wireActive) {
         this.anim.play('Idle', { fade: 0.18 });
       }
     }
     this.anim.update(dt);
+    this.applyIdleLegCorrection(dt, this.anim.playing === 'Idle' && moveSpeed <= 0.25);
 
     // Attack3 sword tip dips ~0.2m below ground: lift body during the swing.
     const liftTarget = this.attackTimer > 0 && this.comboStep === 2 ? 0.16 : 0;
     this.attackLift = THREE.MathUtils.lerp(this.attackLift, liftTarget, Math.min(1, 14 * dt));
     this.bodyPivot.position.y = this.attackLift;
-    this.bodyPivot.rotation.set(0, 0, 0);
+    if (!this.wireActive) {
+      this.wireLean = THREE.MathUtils.lerp(this.wireLean, 0, Math.min(1, 10 * dt));
+    }
+    this.bodyPivot.rotation.set(this.wireLean, 0, 0);
 
     // Floating cyan companion orb
     this.wispGroup.position.set(
