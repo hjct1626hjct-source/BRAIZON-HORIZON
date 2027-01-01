@@ -21,6 +21,7 @@ export class SaveManager {
       settings: { ...DEFAULT_SETTINGS },
       checkpoint: null,
       bestClearTimeSec: null,
+      cleared: false,
     };
   }
 
@@ -74,6 +75,7 @@ export class SaveManager {
         settings: this.sanitizeSettings(parsed.settings),
         checkpoint,
         bestClearTimeSec,
+        cleared: parsed.cleared === true || bestClearTimeSec !== null,
       };
     } catch {
       return this.createDefault();
@@ -116,10 +118,15 @@ export class SaveManager {
   }
 
   recordClearTime(seconds: number): void {
+    this.data.cleared = true;
     if (this.data.bestClearTimeSec === null || seconds < this.data.bestClearTimeSec) {
       this.data.bestClearTimeSec = seconds;
-      this.persist();
     }
+    this.persist();
+  }
+
+  hasCleared(): boolean {
+    return this.data.cleared;
   }
 
   getBestClearTime(): number | null {

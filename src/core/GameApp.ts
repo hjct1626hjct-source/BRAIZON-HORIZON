@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GoblinEnemy } from '../entities/GoblinEnemy';
 import { Player } from '../entities/Player';
 import {
@@ -14,7 +18,7 @@ import { ResultModal } from '../ui/ResultModal';
 import { SettingsModal } from '../ui/SettingsModal';
 import { TitleScreen } from '../ui/TitleScreen';
 import { ModelLoader, Step1Assets } from '../world/ModelLoader';
-import { Step1Stage } from '../world/Step1Stage';
+import { SKY_HORIZON_COLOR, Step1Stage } from '../world/Step1Stage';
 import { AudioManager } from './AudioManager';
 import { InputManager } from './InputManager';
 import { SaveManager } from './SaveManager';
@@ -39,8 +43,13 @@ export class GameApp {
   private hemiLight: THREE.HemisphereLight;
   private dirLight: THREE.DirectionalLight;
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
 
-  // Dynamic resolution scaling state
+  // Dynamic resolution scaling state. Touch devices (iPad) cap at 1.5:
+  // Retina DPR 2 + EffectComposer/Bloom is the classic mobile fps cliff.
+  private readonly maxPixelRatio =
+    typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2;
   private currentPixelRatio = 1;
   private emaFrameMs = 16.6;
   private lastDrsUpdateMs = 0;
@@ -98,12 +107,12 @@ export class GameApp {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.currentPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.currentPixelRatio = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
     this.renderer.setPixelRatio(this.currentPixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.18;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.className = 'game-canvas';
@@ -111,7 +120,8 @@ export class GameApp {
 
     // Scene & Camera
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0xa6d4eb, 0.0046);
+    // Fog color matches the sky-dome horizon so far mountains melt into sky.
+    this.scene.fog = new THREE.FogExp2(SKY_HORIZON_COLOR, 0.0058);
 
     this.camera = new THREE.PerspectiveCamera(
       55,
@@ -125,16 +135,16 @@ export class GameApp {
     const roomEnv = new RoomEnvironment();
     this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
     this.scene.environment = this.envRenderTarget.texture;
-    this.scene.environmentIntensity = 0.65;
+    this.scene.environmentIntensity = 0.45;
     roomEnv.dispose();
     pmrem.dispose();
 
     // Strictly 1 HemisphereLight + 1 DirectionalLight
-    this.hemiLight = new THREE.HemisphereLight(0xc6eaff, 0x4b5f3a, 1.12);
+    this.hemiLight = new THREE.HemisphereLight(0xbfe0ff, 0x54663e, 0.95);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xfff3d4, 2.3);
-    this.dirLight.position.set(14, 26, 10);
+    this.dirLight = new THREE.DirectionalLight(0xffdfae, 2.9);
+    this.dirLight.position.set(18, 20, 14);
     this.dirLight.target.position.set(0, 0, -4);
     this.dirLight.castShadow = true;
     const shadowSize = SHADOW_MAP_SIZES[this.settings.shadows];
@@ -198,14 +208,25 @@ export class GameApp {
   }
 
   private async bootstrap(): Promise<void> {
-    this.stage = new Step1Stage();
-    this.scene.add(this.stage.group);
+    try {
+      await this.bootstrapInner();
+    } catch (err) {
+      // Never leave the player staring at a stuck loading bar.
+      console.error('[GameApp] bootstrap failed', err);
+      this.loadingUI.showError();
+    }
+  }
 
+  private async bootstrapInner(): Promise<void> {
     const loader = new ModelLoader();
     this.assets = await loader.loadAll((progress) => {
       this.loadingUI.setProgress(progress);
     });
     if (this.disposed) return;
+
+    this.stage = new Step1Stage(this.assets.env);
+    this.scene.add(this.stage.group);
+    this.setupComposer();
 
     this.player = new Player(this.assets.player, {
       onAttackSwing: (step) => this.audio.playSwordSwing(step),
@@ -268,13 +289,10 @@ export class GameApp {
         this.spawnHitSparks(worldPos, isCounter);
       },
       onDefeated: () => {
+        // Gate opens; clear is judged on gate passage, not on the kill.
         this.stage.setClearGateOpen(true);
         this.audio.playClear();
-        this.saveManager.recordClearTime(this.runTimerSec);
-        this.state = 'CLEAR';
-        this.input.setGameplayActive(false);
-        this.hudUI.setVisible(false);
-        this.resultModal.showClear(this.runTimerSec, this.parryCount);
+        this.hudUI.showToast('クリアゲートが開いた！奥の光へ進め');
       },
     });
 
@@ -282,8 +300,21 @@ export class GameApp {
     this.scene.add(this.player.getWireBeamObject());
     this.scene.add(this.goblin.group);
 
+    // Render one real frame before fading the loader, so the title never
+    // flashes black/white while shaders compile on first composer pass.
+    this.camera.position.set(...GAME_CONSTANTS.TITLE_CAM_POS);
+    this.camera.lookAt(...GAME_CONSTANTS.TITLE_CAM_LOOK);
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
     this.loadingUI.hide();
     this.enterTitleState();
+    // Debug/testing handle (used by headless screenshot scripts).
+    (window as unknown as { __blaze?: unknown }).__blaze = {
+      app: this, player: this.player, goblin: this.goblin, stage: this.stage,
+      camera: this.camera, scene: this.scene, renderer: this.renderer,
+      start: () => this.startNewGame(),
+      state: () => this.state,
+    };
 
     this.lastFrameTimestamp = performance.now();
     this.rafId = window.requestAnimationFrame((ts) => this.loop(ts));
@@ -477,7 +508,7 @@ export class GameApp {
     this.emaFrameMs = this.emaFrameMs * 0.85 + clampedMs * 0.15;
     if (timestamp - this.lastDrsUpdateMs < 500) return;
 
-    const maxDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const maxDpr = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
     let nextRatio = this.currentPixelRatio;
     if (this.emaFrameMs > 55 && this.currentPixelRatio > 0.5) {
       nextRatio = Math.max(0.5, Number((this.currentPixelRatio - 0.25).toFixed(2)));
@@ -488,8 +519,7 @@ export class GameApp {
     if (nextRatio !== this.currentPixelRatio) {
       this.currentPixelRatio = nextRatio;
       this.lastDrsUpdateMs = timestamp;
-      this.renderer.setPixelRatio(nextRatio);
-      this.renderer.setSize(window.innerWidth, Math.max(1, window.innerHeight));
+      this.applyRendererSize(window.innerWidth, Math.max(1, window.innerHeight));
     }
   }
 
@@ -509,7 +539,8 @@ export class GameApp {
     this.elapsedTime += realDt;
 
     this.stepFrame(realDt);
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
   }
 
   private stepFrame(realDt: number): void {
@@ -529,8 +560,7 @@ export class GameApp {
     if (this.state === 'TITLE') {
       this.stage.update(realDt, this.elapsedTime);
       this.player.updateTitleIdle(realDt, this.elapsedTime);
-      this.dirLight.position.set(this.player.position.x + 14, 26, this.player.position.z + 12);
-      this.dirLight.target.position.set(this.player.position.x, 0, this.player.position.z - 4);
+      this.followShadowFrustum();
       this.dirLight.target.updateMatrixWorld();
       return;
     }
@@ -614,12 +644,7 @@ export class GameApp {
     this.goblin.update(simDt, this.player, this.stage, attackHitbox, this.camera);
     this.player.updateCamera(this.camera, realDt);
 
-    // Keep tight directional shadow frustum centered around Leonis
-    const px = this.player.position.x;
-    const pz = this.player.position.z;
-    this.dirLight.position.set(px + 14, 26, pz + 12);
-    this.dirLight.target.position.set(px, 0, pz - 4);
-    this.dirLight.target.updateMatrixWorld();
+    this.followShadowFrustum();
 
     // Checkpoint trigger upon crossing to Area 3 (z < -36)
     if (!this.checkpointSavedThisRun && this.player.position.z < GAME_CONSTANTS.AREA3_CHECKPOINT_Z) {
@@ -637,6 +662,7 @@ export class GameApp {
         }
       } else if (insideGate) {
         this.state = 'CLEAR';
+        this.saveManager.recordClearTime(this.runTimerSec);
         this.input.setGameplayActive(false);
         this.hudUI.setVisible(false);
         this.resultModal.showClear(this.runTimerSec, this.parryCount);
@@ -650,7 +676,7 @@ export class GameApp {
       ? 'Parryボタンでジャストパリィ'
       : '右クリック / Q でジャストパリィ';
     const objectiveText = !goblinAlive
-      ? 'クリアゲートが開いた！（奥の青い光へ進むか自由に探索）'
+      ? 'クリアゲートが開いた！奥の青い光をくぐれ'
       : this.player.position.z < -34
         ? `目標: ゴブリンを倒せ（${parryHint}）`
         : '目標: ワイヤーで谷を渡り、ゴブリンを倒せ';
@@ -679,9 +705,54 @@ export class GameApp {
     const h = Math.max(1, window.innerHeight);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.currentPixelRatio = Math.min(this.currentPixelRatio, Math.min(window.devicePixelRatio || 1, 2));
+    this.currentPixelRatio = Math.min(
+      this.currentPixelRatio,
+      Math.min(window.devicePixelRatio || 1, this.maxPixelRatio),
+    );
+    this.applyRendererSize(w, h);
+  }
+
+  /**
+   * Single place that keeps renderer + composer + bloom resolutions in sync.
+   * EffectComposer caches its own pixelRatio at construction; changing only
+   * the renderer's (DRS / resize) would leave bloom rendering at a stale
+   * resolution. Bloom runs at half effective resolution (its internal mips
+   * halve again), which is plenty for a soft cyan glow.
+   */
+  private applyRendererSize(w: number, h: number): void {
     this.renderer.setPixelRatio(this.currentPixelRatio);
     this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setPixelRatio(this.currentPixelRatio);
+      this.composer.setSize(w, h);
+      this.bloomPass?.setSize(
+        Math.max(1, Math.floor((w * this.currentPixelRatio) / 2)),
+        Math.max(1, Math.floor((h * this.currentPixelRatio) / 2)),
+      );
+    }
+  }
+
+  /** Tight shadow frustum (36x44m) that follows Leonis, including height. */
+  private followShadowFrustum(): void {
+    const p = this.player.position;
+    this.dirLight.position.set(p.x + 18, p.y + 20, p.z + 14);
+    this.dirLight.target.position.set(p.x, p.y, p.z - 4);
+    this.dirLight.target.updateMatrixWorld();
+  }
+
+  private setupComposer(): void {
+    // Light bloom: high threshold so only cyan emissives / sun glints glow.
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.55, 0.65, 0.82);
+    this.composer.addPass(this.bloomPass);
+    // OutputPass last: applies ACES tone mapping + sRGB exactly once.
+    // (RenderPass/Bloom work in linear HDR; renderer.toneMapping is only
+    // consumed by OutputPass when rendering through the composer.)
+    this.composer.addPass(new OutputPass());
+    this.applyRendererSize(w, h);
   }
 
   dispose(): void {
@@ -708,6 +779,7 @@ export class GameApp {
     this.sharedRingGeo.dispose();
     this.sharedSparkGeo.dispose();
 
+    this.composer?.dispose();
     this.envRenderTarget?.dispose();
     this.dirLight.shadow.map?.dispose();
     this.renderer.dispose();
