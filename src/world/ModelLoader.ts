@@ -70,9 +70,14 @@ export class ModelLoader {
     if (player.weaponAnchor) {
       const pivot = new THREE.Group();
       pivot.name = 'SwordGripPivot';
-      // Blender-reported attach: pos (0,0.04,0), rot X -90deg in bone space.
+      // Blade +Y aligned to the hand bone's +Y (which points down/outward
+      // in idle, along the forearm in swings). The old rotX -90deg pointed
+      // the blade across/behind the thigh, reading as a tiny dagger.
+      // Scale 1.18 compensates the character inner scale (~0.92) and gives
+      // a readable ~0.98m broadsword.
       pivot.position.set(0, 0.04, 0);
-      pivot.rotation.set(-Math.PI / 2, 0, 0);
+      pivot.rotation.set(0, 0, 0);
+      pivot.scale.setScalar(1.18);
       pivot.add(sword.root);
       player.weaponAnchor.add(pivot);
     }

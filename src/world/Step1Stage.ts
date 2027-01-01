@@ -26,6 +26,10 @@ export class Step1Stage {
   private gateSeal!: THREE.Mesh;
   private gateSealMat!: THREE.MeshBasicMaterial;
   private anchorCrystal: THREE.Object3D | null = null;
+  readonly wirePickupPos = new THREE.Vector3(3.2, 0, -16.8);
+  private wirePickupGroup: THREE.Group | null = null;
+  private wirePickupCrystal: THREE.Mesh | null = null;
+  private wirePickupLight: THREE.PointLight | null = null;
   private gateCrystal: THREE.Object3D | null = null;
   private mistLayers: THREE.Mesh[] = [];
   private cyanLights: THREE.PointLight[] = [];
@@ -41,6 +45,7 @@ export class Step1Stage {
     this.buildWaterAndMist();
     if (envTemplates && envTemplates.size > 0) this.placeEnvironment(envTemplates);
     this.buildGateFx();
+    this.buildWirePickup();
     this.buildMotes();
   }
 
@@ -139,11 +144,12 @@ export class Step1Stage {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.getAttribute('position') as THREE.BufferAttribute;
     const colors = new Float32Array(pos.count * 3);
-    const grass = new THREE.Color(0x5d8a3c);
-    const grassDry = new THREE.Color(0x8aa653);
-    const dirt = new THREE.Color(0x8a7350);
+    const grass = new THREE.Color(0x5f9440);
+    const grassDry = new THREE.Color(0xa8b95e);
+    const dirt = new THREE.Color(0x937a52);
     const rock = new THREE.Color(0x7d7b74);
-    const rockDark = new THREE.Color(0x5d5f5c);
+    const rockSteep = new THREE.Color(0x66727c);
+    const rockDark = new THREE.Color(0x4f585e);
     const sand = new THREE.Color(0xb8a888);
     const c = new THREE.Color();
     for (let i = 0; i < pos.count; i++) {
@@ -153,17 +159,25 @@ export class Step1Stage {
       pos.setY(i, h);
       pos.setZ(i, z);
       const e = 0.9;
-      const slope = Math.min(1,
-        Math.abs(this.terrainHeight(x + e, z) - h) / e * 0.55 +
-        Math.abs(this.terrainHeight(x, z + e) - h) / e * 0.55);
+      const gx = (this.terrainHeight(x + e, z) - this.terrainHeight(x - e, z)) / (2 * e);
+      const gz = (this.terrainHeight(x, z + e) - this.terrainHeight(x, z - e)) / (2 * e);
+      const grad = Math.hypot(gx, gz); // tan(slope angle)
       const n = this.fbm(x * 0.22 + 11, z * 0.22 + 5);
-      c.copy(grass).lerp(grassDry, n);
+      const patch = this.fbm(x * 0.07 + 41, z * 0.07 + 23);
+      c.copy(grass).lerp(grassDry, Math.min(1, n * 0.75 + patch * 0.45));
+      // Gentle ground: yellow-green grass <-> exposed dirt patches (world noise).
+      c.lerp(dirt, this.smoothstep(0.58, 0.82, patch) * 0.55);
       const pathWobble = Math.sin(z * 0.08) * 0.8 + (this.fbm(z * 0.16 + 31, 4.7) - 0.5) * 1.6;
       const path = 1 - this.smoothstep(1.5, 3.4, Math.abs(x + pathWobble));
-      if (z < 2 && z > -66 && h > -3) c.lerp(dirt, path * 0.75);
+      if (z < 2 && z > -66 && h > -3) c.lerp(dirt, path * 0.85);
       const arena = 1 - this.smoothstep(7.5, 11.5, Math.hypot(x, z + 52));
       c.lerp(sand, arena * 0.45);
-      c.lerp(rock, this.smoothstep(0.35, 0.85, slope));
+      // Steep faces: blue-grey rock, darker with gradient; strata banding by
+      // world height + noise so big smooth slopes stop reading as clay.
+      const strata = 0.5 + 0.5 * Math.sin(h * 1.35 + this.fbm(x * 0.3, z * 0.3) * 4.0);
+      c.lerp(rock, this.smoothstep(0.38, 0.8, grad) * 0.85);
+      c.lerp(rockSteep, this.smoothstep(0.65, 1.5, grad));
+      c.lerp(rockDark, this.smoothstep(1.4, 3.2, grad) * (0.35 + strata * 0.4));
       c.lerp(rockDark, this.smoothstep(-6, -12.5, h) * 0.6);
       // Near-ground detail: fine grain so the dirt path / grass is not
       // billiard-smooth up close (vertex spacing is ~1.1m).
@@ -228,10 +242,29 @@ export class Step1Stage {
     };
   }
 
+  /** Gradient (tan of slope) from 4 surrounding samples. */
+  private gradientAt(x: number, z: number, r = 0.8): number {
+    const gx = (this.terrainHeight(x + r, z) - this.terrainHeight(x - r, z)) / (2 * r);
+    const gz = (this.terrainHeight(x, z + r) - this.terrainHeight(x, z - r)) / (2 * r);
+    return Math.hypot(gx, gz);
+  }
+
+  /**
+   * Grounded Y: lowest of center + 4 footprint samples, minus sink.
+   * Basing Y on the lowest surrounding point (not the center) is what stops
+   * trees/rocks floating on the downhill side of a slope.
+   */
+  private groundedY(x: number, z: number, footprint: number, sink: number): number {
+    let y = this.terrainHeight(x, z);
+    y = Math.min(y, this.terrainHeight(x + footprint, z), this.terrainHeight(x - footprint, z));
+    y = Math.min(y, this.terrainHeight(x, z + footprint), this.terrainHeight(x, z - footprint));
+    return y - sink;
+  }
+
   private instantiate(
     template: THREE.Group,
     placements: Placement[],
-    opts: { colliderRadius?: number; castShadow?: boolean } = {},
+    opts: { colliderRadius?: number; castShadow?: boolean; colliderOffsetsX?: number[] } = {},
   ): void {
     if (placements.length === 0) return;
     template.updateMatrixWorld(true);
@@ -263,7 +296,17 @@ export class Step1Stage {
       this.group.add(inst);
     }
     if (opts.colliderRadius) {
-      for (const p of placements) this.colliders.push({ x: p.x, z: p.z, radius: opts.colliderRadius * p.scale });
+      const offsets = opts.colliderOffsetsX ?? [0];
+      for (const p of placements) {
+        for (const off of offsets) {
+          // Local +X rotated by rotY around Y.
+          this.colliders.push({
+            x: p.x + Math.cos(p.rotY) * off * p.scale,
+            z: p.z - Math.sin(p.rotY) * off * p.scale,
+            radius: opts.colliderRadius * p.scale,
+          });
+        }
+      }
     }
   }
 
@@ -289,14 +332,24 @@ export class Step1Stage {
     accept: (x: number, z: number) => boolean,
     scaleMin: number,
     scaleMax: number,
+    ground: { maxGradient?: number; footprint?: number; sink?: number } = {},
   ): Placement[] {
+    const maxGradient = ground.maxGradient ?? 0.55; // ~29deg: nothing on steeper ground
+    const footprint = ground.footprint ?? 0.6;
+    const sink = ground.sink ?? 0.15;
     const out: Placement[] = [];
-    let guard = count * 30;
+    let guard = count * 60;
     while (out.length < count && guard-- > 0) {
       const x = area.xMin + this.rand() * (area.xMax - area.xMin);
       const z = area.zMin + this.rand() * (area.zMax - area.zMin);
       if (!accept(x, z)) continue;
-      out.push({ x, z, rotY: this.rand() * Math.PI * 2, scale: scaleMin + this.rand() * (scaleMax - scaleMin) });
+      if (this.gradientAt(x, z, Math.max(0.5, footprint)) > maxGradient) continue;
+      out.push({
+        x, z,
+        y: this.groundedY(x, z, footprint, sink),
+        rotY: this.rand() * Math.PI * 2,
+        scale: scaleMin + this.rand() * (scaleMax - scaleMin),
+      });
     }
     return out;
   }
@@ -324,6 +377,7 @@ export class Step1Stage {
         strut.position.set(sx, -2.5, -26);
         strut.rotation.z = sx > 0 ? 0.09 : -0.09;
         strut.castShadow = true;
+        this.colliders.push({ x: sx, z: -26, radius: 0.4 });
         this.group.add(strut);
         this.disposables.push(strut.geometry);
       }
@@ -332,16 +386,30 @@ export class Step1Stage {
     if (bridge) {
       this.placeSingle(bridge, { x: 3.4, z: -26, y: -1.6, rotY: Math.PI / 2 + 0.12, scale: 1.15, tiltZ: 0.1 });
       this.placeSingle(bridge, { x: -4.2, z: -25.4, y: -4.5, rotY: Math.PI / 2 - 0.2, scale: 0.95, tiltZ: -0.22 });
+      this.colliders.push({ x: 3.4, z: -26, radius: 1.2 }, { x: -4.2, z: -25.4, radius: 1.2 });
     }
     const arch = get('04_arch_small');
     if (arch) {
-      this.placeSingle(arch, { x: -6.5, z: -40, rotY: 0.5, scale: 1.0 }, 1.4);
-      this.placeSingle(arch, { x: 7.5, z: -12, rotY: -0.7, scale: 0.9 }, 1.3);
+      // Legs only: a center circle would block walking through the arch.
+      for (const a of [
+        { x: -6.5, z: -40, rotY: 0.5, scale: 1.0 },
+        { x: 7.5, z: -12, rotY: -0.7, scale: 0.9 },
+      ]) {
+        this.placeSingle(arch, { ...a, y: this.groundedY(a.x, a.z, 1.2, 0.2) });
+        for (const off of [-1.2, 1.2]) {
+          this.colliders.push({
+            x: a.x + Math.cos(a.rotY) * off * a.scale,
+            z: a.z - Math.sin(a.rotY) * off * a.scale,
+            radius: 0.45 * a.scale,
+          });
+        }
+      }
     }
     const steps = get('05_steps_curb');
     if (steps) {
-      this.placeSingle(steps, { x: 0, z: -35.6, rotY: Math.PI, scale: 1.0 });
-      this.placeSingle(steps, { x: -4.6, z: -59.5, rotY: 0.4, scale: 0.9 });
+      // Steps are walkable dressing: grounded, but no wall collider.
+      this.placeSingle(steps, { x: 0, z: -35.6, y: this.groundedY(0, -35.6, 0.8, 0.12), rotY: Math.PI, scale: 1.0 });
+      this.placeSingle(steps, { x: -4.6, z: -59.5, y: this.groundedY(-4.6, -59.5, 0.8, 0.12), rotY: 0.4, scale: 0.9 });
     }
 
     const pillar = get('01_pillar_intact');
@@ -351,13 +419,14 @@ export class Step1Stage {
         { x: -9.5, z: -46, rotY: 0.6, scale: 1.05 }, { x: 9.8, z: -47.5, rotY: -0.4, scale: 1 },
         { x: -8.8, z: -58, rotY: 0.1, scale: 0.9 }, { x: 9.2, z: -58.5, rotY: 0.9, scale: 1.1 },
         { x: -6.8, z: -6, rotY: 0.4, scale: 0.85 },
-      ], { colliderRadius: 0.75 });
+      ].map((pl) => ({ ...pl, y: this.groundedY(pl.x, pl.z, 0.7, 0.22) })), { colliderRadius: 0.75 });
     }
     const brokenPillar = get('02_pillar_broken');
     if (brokenPillar) {
       this.instantiate(brokenPillar, this.scatter(9,
         { xMin: -15, xMax: 15, zMin: -66, zMax: 2 },
-        (x, z) => pathClear(x, 4) && arenaClear(x, z) && notCanyon(z), 0.8, 1.25),
+        (x, z) => pathClear(x, 4) && arenaClear(x, z) && notCanyon(z), 0.8, 1.25,
+        { maxGradient: 0.55, footprint: 0.7, sink: 0.22 }),
         { colliderRadius: 0.9 });
     }
     const wall = get('03_wall_broken');
@@ -366,7 +435,9 @@ export class Step1Stage {
         { x: -8.5, z: -38, rotY: 0.9, scale: 1 }, { x: 8.8, z: -42, rotY: -1.1, scale: 1.1 },
         { x: -7.8, z: -61, rotY: 0.3, scale: 0.95 }, { x: 8.2, z: -60, rotY: -0.5, scale: 1 },
         { x: -8.2, z: -10, rotY: 1.2, scale: 0.9 },
-      ], { colliderRadius: 1.5 });
+      ].map((pl) => ({ ...pl, y: this.groundedY(pl.x, pl.z, 1.4, 0.25) })),
+      // Long wall = 3 circles along its length, not one fat center circle.
+      { colliderRadius: 0.85, colliderOffsetsX: [-1.5, 0, 1.5] });
     }
     const cliff = get('06_cliff_rock_large');
     if (cliff) {
@@ -380,32 +451,43 @@ export class Step1Stage {
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
         const x = Math.sin(a) * 17, z = -52 + Math.cos(a) * 16;
-        if (z > -36) continue;
+        // Keep the wire-landing / checkpoint / gate corridor (|x| < 6.5)
+        // clear: a ring cliff used to sit at (0,-36), exactly on the
+        // landing spot, swallowing the camera and blocking the path.
+        if (z > -40 || Math.abs(x) < 6.5) continue;
         placements.push({ x, z, y: this.terrainHeight(x, z) - 1.2, rotY: this.rand() * 3, scale: 1.2 + this.rand() * 0.8 });
       }
       placements.push({ x: -13, z: -14, y: -0.8, rotY: 0.7, scale: 1.4 });
       placements.push({ x: 13.5, z: -8, y: -0.8, rotY: 2.1, scale: 1.3 });
       this.instantiate(cliff, placements);
+      for (const pl of placements) {
+        // 2.5-3.5m, but never reaching into the wire path at |x| < ~1.
+        const radius = Math.min(3.5, Math.max(2.5, 1.9 * pl.scale), Math.abs(pl.x) - 0.6);
+        if (radius > 0.8) this.colliders.push({ x: pl.x, z: pl.z, radius });
+      }
     }
     const rockM = get('07_rock_medium');
     if (rockM) {
       this.instantiate(rockM, this.scatter(26,
         { xMin: -20, xMax: 20, zMin: -70, zMax: 4 },
-        (x, z) => pathClear(x, 3.6) && arenaClear(x, z, 9.8), 0.7, 1.6),
+        (x, z) => pathClear(x, 3.6) && arenaClear(x, z, 9.8), 0.7, 1.6,
+        { maxGradient: 0.55, footprint: 0.8, sink: 0.22 }),
         { colliderRadius: 0.85 });
     }
     const rockS = get('08_rock_small');
     if (rockS) {
       this.instantiate(rockS, this.scatter(60,
         { xMin: -18, xMax: 18, zMin: -68, zMax: 4 },
-        (x, z) => arenaClear(x, z, 9.2) && notCanyon(z), 0.6, 1.5),
+        (x, z) => arenaClear(x, z, 9.2) && notCanyon(z), 0.6, 1.5,
+        { maxGradient: 0.55, footprint: 0.45, sink: 0.14 }),
         { castShadow: false });
     }
     const rubble = get('16_rubble_cluster');
     if (rubble) {
       this.instantiate(rubble, this.scatter(16,
         { xMin: -14, xMax: 14, zMin: -66, zMax: 2 },
-        (x, z) => pathClear(x, 3.2) && arenaClear(x, z, 9.5) && notCanyon(z), 0.7, 1.2),
+        (x, z) => pathClear(x, 3.2) && arenaClear(x, z, 9.5) && notCanyon(z), 0.7, 1.2,
+        { maxGradient: 0.5, footprint: 0.7, sink: 0.16 }),
         { castShadow: false });
     }
 
@@ -414,24 +496,27 @@ export class Step1Stage {
     const treeSpots: Placement[] = [];
     const treeAccept = (x: number, z: number) => pathClear(x, 5) && arenaClear(x, z, 11) && notCanyon(z);
     if (broad) {
-      const spots = this.scatter(26, { xMin: -26, xMax: 26, zMin: -78, zMax: 8 }, treeAccept, 0.9, 1.5);
+      const spots = this.scatter(26, { xMin: -22, xMax: 22, zMin: -78, zMax: 8 }, treeAccept, 0.9, 1.5,
+        { maxGradient: 0.5, footprint: 1.0, sink: 0.45 });
       treeSpots.push(...spots);
       this.instantiate(broad, spots, { colliderRadius: 0.55 });
     }
     if (conifer) {
-      const spots = this.scatter(30, { xMin: -30, xMax: 30, zMin: -84, zMax: 10 }, treeAccept, 0.9, 1.7);
+      const spots = this.scatter(30, { xMin: -22, xMax: 22, zMin: -84, zMax: 10 }, treeAccept, 0.9, 1.7,
+        { maxGradient: 0.5, footprint: 1.0, sink: 0.5 });
       treeSpots.push(...spots);
       this.instantiate(conifer, spots, { colliderRadius: 0.5 });
     }
     const bush = get('11_bush');
     if (bush) {
       const spots = this.scatter(70, { xMin: -20, xMax: 20, zMin: -72, zMax: 6 },
-        (x, z) => pathClear(x, 2.8) && arenaClear(x, z, 9.4) && notCanyon(z), 0.7, 1.4);
+        (x, z) => pathClear(x, 2.8) && arenaClear(x, z, 9.4) && notCanyon(z), 0.7, 1.4,
+        { maxGradient: 0.55, footprint: 0.55, sink: 0.2 });
       for (const t of treeSpots) {
         const bx = t.x + (this.rand() - 0.5) * 2.4;
         const bz = t.z + (this.rand() - 0.5) * 2.4;
-        if (arenaClear(bx, bz, 9.4) && notCanyon(bz)) {
-          spots.push({ x: bx, z: bz, rotY: this.rand() * 3, scale: 0.8 + this.rand() * 0.5 });
+        if (arenaClear(bx, bz, 9.4) && notCanyon(bz) && this.gradientAt(bx, bz, 0.55) <= 0.55) {
+          spots.push({ x: bx, z: bz, y: this.groundedY(bx, bz, 0.55, 0.2), rotY: this.rand() * 3, scale: 0.8 + this.rand() * 0.5 });
         }
       }
       this.instantiate(bush, spots, { castShadow: false });
@@ -439,13 +524,14 @@ export class Step1Stage {
     const grass = get('12_grass_tuft');
     if (grass) {
       const spots = this.scatter(340, { xMin: -20, xMax: 20, zMin: -72, zMax: 6 },
-        (x, z) => arenaClear(x, z, 8.8) && notCanyon(z) && this.terrainHeight(x, z) > -2.5, 0.8, 1.7);
+        (x, z) => arenaClear(x, z, 8.8) && notCanyon(z) && this.terrainHeight(x, z) > -2.5, 0.8, 1.7,
+        { maxGradient: 0.6, footprint: 0.35, sink: 0.08 });
       for (const t of treeSpots) {
         for (let i = 0; i < 3; i++) {
           const gx = t.x + (this.rand() - 0.5) * 3;
           const gz = t.z + (this.rand() - 0.5) * 3;
-          if (arenaClear(gx, gz, 8.8) && notCanyon(gz)) {
-            spots.push({ x: gx, z: gz, rotY: this.rand() * 3, scale: 0.9 + this.rand() * 0.7 });
+          if (arenaClear(gx, gz, 8.8) && notCanyon(gz) && this.gradientAt(gx, gz, 0.35) <= 0.6) {
+            spots.push({ x: gx, z: gz, y: this.groundedY(gx, gz, 0.35, 0.08), rotY: this.rand() * 3, scale: 0.9 + this.rand() * 0.7 });
           }
         }
       }
@@ -502,6 +588,44 @@ export class Step1Stage {
     this.disposables.push(geo, mat);
   }
 
+  /** Wire device on a stone pedestal by the highland ruins pillars. */
+  private buildWirePickup(): void {
+    const g = new THREE.Group();
+    const groundY = this.groundedY(this.wirePickupPos.x, this.wirePickupPos.z, 0.5, 0.05);
+    this.wirePickupPos.y = groundY;
+    g.position.set(this.wirePickupPos.x, groundY, this.wirePickupPos.z);
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xb8b09e, roughness: 0.95, flatShading: true });
+    const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x8a6a3a, roughness: 0.45, metalness: 0.7 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 0.35, 8), stoneMat);
+    base.position.y = 0.17;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.85, 8), stoneMat);
+    post.position.y = 0.75;
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.05, 8, 20), bronzeMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = 1.22;
+    const crystalMat = new THREE.MeshStandardMaterial({
+      color: 0x9beeff, emissive: 0x00c8ee, emissiveIntensity: 1.8,
+      roughness: 0.2, metalness: 0.1, flatShading: true,
+    });
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), crystalMat);
+    crystal.scale.y = 1.7;
+    crystal.position.y = 1.62;
+    const light = new THREE.PointLight(0x2fd4f2, 7, 8, 2);
+    light.position.y = 1.7;
+    for (const m of [base, post, collar, crystal]) { m.castShadow = true; m.receiveShadow = true; }
+    g.add(base, post, collar, crystal, light);
+    this.group.add(g);
+    this.wirePickupGroup = g;
+    this.wirePickupCrystal = crystal;
+    this.wirePickupLight = light;
+    this.colliders.push({ x: this.wirePickupPos.x, z: this.wirePickupPos.z, radius: 0.5 });
+    this.disposables.push(base.geometry, post.geometry, collar.geometry, crystal.geometry, stoneMat, bronzeMat, crystalMat);
+  }
+
+  setWirePickupTaken(taken: boolean): void {
+    if (this.wirePickupGroup) this.wirePickupGroup.visible = !taken;
+  }
+
   setClearGateOpen(open: boolean): void {
     this.gateOpen = open;
     this.gateSeal.visible = !open;
@@ -513,8 +637,26 @@ export class Step1Stage {
     return Math.abs(pos.x) < 2.1 && pos.z < -62.2 && pos.z > -64.6;
   }
 
+  /** Push a camera position out of prop colliders so it never sits inside
+   *  a pillar/rock/wall. Horizontal only; terrain lift is caller's job. */
+  pushCameraOut(pos: THREE.Vector3): void {
+    for (const c of this.colliders) {
+      const dx = pos.x - c.x;
+      const dz = pos.z - c.z;
+      const minD = c.radius + 0.35;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minD * minD && d2 > 0.000001) {
+        const d = Math.sqrt(d2);
+        pos.x = c.x + (dx / d) * minD;
+        pos.z = c.z + (dz / d) * minD;
+      }
+    }
+  }
+
   resolveHorizontalCollisions(pos: THREE.Vector3, radius: number): void {
-    if (pos.y < -1.5) return;
+    // Only the canyon floor (y ~ -13.5) disables colliders; the old -1.5
+    // cutoff let the player walk through ruins on any low ground.
+    if (pos.y < -10) return;
     pos.x = Math.max(-16.5, Math.min(16.5, pos.x));
     pos.z = Math.max(-66.5, Math.min(4.5, pos.z));
     if (!this.gateOpen && Math.abs(pos.x) < 2.8 && pos.z < -61.6 && pos.z > -64.5) {
@@ -540,6 +682,11 @@ export class Step1Stage {
       this.anchorCrystal.position.y = 2.62 + Math.sin(elapsed * 1.8) * 0.09;
     }
     if (this.gateCrystal) this.gateCrystal.rotation.y += dt * 0.9;
+    if (this.wirePickupCrystal && this.wirePickupGroup?.visible) {
+      this.wirePickupCrystal.rotation.y += dt * 2.2;
+      this.wirePickupCrystal.position.y = 1.62 + Math.sin(elapsed * 2.6) * 0.07;
+      if (this.wirePickupLight) this.wirePickupLight.intensity = 7 * (0.85 + Math.sin(elapsed * 3.1) * 0.15);
+    }
     if (this.gateOpen) {
       this.gatePortalMat.opacity = 0.36 + Math.sin(elapsed * 4.2) * 0.12;
     } else {
