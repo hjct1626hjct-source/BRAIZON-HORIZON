@@ -28,6 +28,7 @@ export interface SaveData {
   checkpoint: CheckpointData | null;
   bestClearTimeSec: number | null;
   cleared: boolean;
+  wireAcquired: boolean;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -102,8 +103,8 @@ export const GAME_CONSTANTS = {
   // Stage Coordinates (-Z forward, +Y up)
   PLAYER_START_POS: [0.0, 0.0, -14.8] as const,
   AREA1_SAFE_POS: [0, 0, -15] as const,
-  AREA3_SAFE_POS: [0, 0, -37] as const,
-  AREA3_CHECKPOINT_Z: -36,
+  AREA3_SAFE_POS: [0, 0, -38.5] as const,
+  AREA3_CHECKPOINT_Z: -37.5,
   CHASM_FALL_Y: -10,
   GOBLIN_SPAWN_POS: [0, 0, -52] as const,
   CLEAR_GATE_POS: [0, 0, -63] as const,
