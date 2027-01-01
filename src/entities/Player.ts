@@ -34,9 +34,6 @@ export class Player {
 
   private anim: AnimController;
   private animTime = 0;
-  private leftUpLeg: THREE.Object3D | null = null;
-  private rightUpLeg: THREE.Object3D | null = null;
-  private idleLegBlend = 0;
   private wireLean = 0;
   hasWire = false;
   private moveVel = new THREE.Vector3();
@@ -120,10 +117,6 @@ export class Player {
       this.swordDefaultRot.copy(this.weaponAnchor.rotation);
     }
 
-    this.group.traverse((child) => {
-      if (/^mixamorig:?LeftUpLeg$/.test(child.name)) this.leftUpLeg = child;
-      if (/^mixamorig:?RightUpLeg$/.test(child.name)) this.rightUpLeg = child;
-    });
     this.anim = new AnimController(this.group, asset.clips);
     this.anim.play('Idle', { fade: 0 });
 
@@ -370,30 +363,8 @@ export class Player {
     this.wispRing1.rotation.z += dt * 1.6;
     this.wispRing2.rotation.x -= dt * 2.1;
     this.anim.update(dt);
-    this.applyIdleLegCorrection(dt, true);
   }
 
-  /**
-   * Idle clip stands with legs splayed outward; rotate both UpLegs inward
-   * ~12deg, only while Idle is (nearly) the playing clip. Applied after
-   * mixer update as a parent-space Z premultiply (Hips space: left leg
-   * inward = -Z rotation, right leg inward = +Z).
-   */
-  private applyIdleLegCorrection(dt: number, idleActive: boolean): void {
-    const target = idleActive ? 1 : 0;
-    this.idleLegBlend += (target - this.idleLegBlend) * Math.min(1, 8 * dt);
-    const ang = 0.21 * this.idleLegBlend;
-    if (ang < 0.001) return;
-    const q = new THREE.Quaternion();
-    if (this.leftUpLeg) {
-      q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -ang);
-      this.leftUpLeg.quaternion.premultiply(q);
-    }
-    if (this.rightUpLeg) {
-      q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), ang);
-      this.rightUpLeg.quaternion.premultiply(q);
-    }
-  }
 
   applyLookDelta(dx: number, dy: number, sensitivity: number): void {
     const yawRate = 0.0042 * sensitivity;
@@ -959,7 +930,6 @@ export class Player {
       }
     }
     this.anim.update(dt);
-    this.applyIdleLegCorrection(dt, this.anim.playing === 'Idle' && moveSpeed <= 0.25);
 
     // Attack3 sword tip dips ~0.2m below ground: lift body during the swing.
     const liftTarget = this.attackTimer > 0 && this.comboStep === 2 ? 0.16 : 0;
