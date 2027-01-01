@@ -35,6 +35,7 @@ export interface HudStateSnapshot {
   goblinAlive: boolean;
   goblinEngaged: boolean;
   wireLocked: boolean;
+  hasWire: boolean;
   wireAnchorPos: THREE.Vector3;
   objectiveText: string;
 }
@@ -58,6 +59,8 @@ export class GameHUD {
   private wireBtn: HTMLButtonElement;
   private wireReticle: HTMLElement;
   private parryBanner: HTMLElement;
+  private abilityBanner: HTMLElement;
+  private abilityBannerTimer = 0;
   private toastStack: HTMLElement;
   private floatLayer: HTMLElement;
   private hurtVignette: HTMLElement;
@@ -184,6 +187,11 @@ export class GameHUD {
       </div>
 
       <div class="parry-banner" id="hud-parry-banner">PARRY! COUNTER x2.5</div>
+      <div class="ability-banner" id="hud-ability-banner" aria-live="polite">
+        <div class="ability-banner-kicker">遺跡の力</div>
+        <div class="ability-banner-title">ワイヤーを手に入れた</div>
+        <div class="ability-banner-sub">青いアンカーに狙いを合わせ、Wireで掴んで渡ろう</div>
+      </div>
       <div class="toast-stack" id="hud-toast-stack"></div>
       <div class="floating-numbers-layer" id="hud-float-layer"></div>
     `;
@@ -205,6 +213,7 @@ export class GameHUD {
     this.wireBtn = this.element.querySelector('#hud-btn-wire') as HTMLButtonElement;
     this.wireReticle = this.element.querySelector('#hud-wire-reticle') as HTMLElement;
     this.parryBanner = this.element.querySelector('#hud-parry-banner') as HTMLElement;
+    this.abilityBanner = this.element.querySelector('#hud-ability-banner') as HTMLElement;
     this.toastStack = this.element.querySelector('#hud-toast-stack') as HTMLElement;
     this.floatLayer = this.element.querySelector('#hud-float-layer') as HTMLElement;
     this.hurtVignette = this.element.querySelector('.hud-vignette-hurt') as HTMLElement;
@@ -234,6 +243,13 @@ export class GameHUD {
 
   setVisible(visible: boolean): void {
     this.element.classList.toggle('hidden', !visible);
+    if (!visible) {
+      // Never carry a stale parry banner into the next run.
+      this.parryBannerTimer = 0;
+      this.parryBanner.classList.remove('show');
+      this.abilityBannerTimer = 0;
+      this.abilityBanner.classList.remove('show');
+    }
   }
 
   showToast(message: string): void {
@@ -245,6 +261,15 @@ export class GameHUD {
       this.toastStack.firstElementChild?.remove();
     }
     window.setTimeout(() => item.remove(), 2250);
+  }
+
+  /** Zelda-style ability-grant banner: cyan glow, holds, then fades. */
+  showAbilityBanner(): void {
+    this.abilityBannerTimer = 3.0;
+    this.abilityBanner.classList.remove('show');
+    // Restart the CSS animation even on repeat grants.
+    void this.abilityBanner.offsetWidth;
+    this.abilityBanner.classList.add('show');
   }
 
   triggerParryBanner(): void {
@@ -300,7 +325,9 @@ export class GameHUD {
     this.lastGoblinTrail = THREE.MathUtils.lerp(this.lastGoblinTrail, gobPct, Math.min(1, dt * 4));
     this.goblinHpTrail.style.width = `${this.lastGoblinTrail.toFixed(1)}%`;
 
-    this.wireBtn.classList.toggle('wire-locked', snap.wireLocked);
+    this.wireBtn.classList.toggle('hidden', !snap.hasWire);
+    this.wireBtn.disabled = !snap.hasWire;
+    this.wireBtn.classList.toggle('wire-locked', snap.wireLocked && snap.hasWire);
     if (snap.wireLocked) {
       const p = snap.wireAnchorPos.clone().project(camera);
       if (p.z <= 1) {
@@ -316,6 +343,10 @@ export class GameHUD {
       this.wireReticle.classList.add('hidden');
     }
 
+    if (this.abilityBannerTimer > 0) {
+      this.abilityBannerTimer = Math.max(0, this.abilityBannerTimer - dt);
+      if (this.abilityBannerTimer === 0) this.abilityBanner.classList.remove('show');
+    }
     if (this.parryBannerTimer > 0) {
       this.parryBannerTimer = Math.max(0, this.parryBannerTimer - dt);
       if (this.parryBannerTimer === 0) this.parryBanner.classList.remove('show');
