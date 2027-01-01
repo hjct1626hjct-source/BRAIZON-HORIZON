@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GAME_CONSTANTS } from '../types/game';
 import { LoadedCharacterAsset } from '../world/ModelLoader';
 import { Step1Stage } from '../world/Step1Stage';
+import { AnimController } from './AnimController';
 
 export interface PlayerAttackHitbox {
   active: boolean;
@@ -31,8 +32,10 @@ export class Player {
   private swordDefaultPos = new THREE.Vector3(0.315, 0.785, -0.085);
   private swordDefaultRot = new THREE.Euler(0, 0, 0);
 
-  private mixer: THREE.AnimationMixer | null = null;
+  private anim: AnimController;
   private animTime = 0;
+  private moveVel = new THREE.Vector3();
+  private attackLift = 0;
 
   // Transform & Physics
   readonly position = new THREE.Vector3(...GAME_CONSTANTS.PLAYER_START_POS);
@@ -112,11 +115,8 @@ export class Player {
       this.swordDefaultRot.copy(this.weaponAnchor.rotation);
     }
 
-    if (asset.clips.length > 0) {
-      this.mixer = new THREE.AnimationMixer(this.group);
-      const action = this.mixer.clipAction(asset.clips[0]);
-      action.play();
-    }
+    this.anim = new AnimController(this.group, asset.clips);
+    this.anim.play('Idle', { fade: 0 });
 
     // Soft radial-gradient ground contact shadow (no hard black disc edge)
     const blobGeo = new THREE.PlaneGeometry(1.15, 1.15);
@@ -290,6 +290,8 @@ export class Player {
     this.parryShieldMesh.visible = false;
     this.bodyPivot.rotation.set(0, 0, 0);
     this.bodyPivot.position.set(0, 0, 0);
+    this.moveVel.set(0, 0, 0);
+    this.anim.play('Idle', { fade: 0.1, restart: true });
     if (this.weaponAnchor) {
       this.weaponAnchor.position.copy(this.swordDefaultPos);
       this.weaponAnchor.rotation.copy(this.swordDefaultRot);
@@ -327,7 +329,8 @@ export class Player {
 
   updateTitleIdle(dt: number, elapsed: number): void {
     this.animTime += dt;
-    this.bodyPivot.position.y = Math.sin(elapsed * 2.1) * 0.025;
+    this.anim.play('Idle', { fade: 0.2 });
+    this.bodyPivot.position.y = 0;
     this.bodyPivot.rotation.set(0, 0, 0);
     this.wispGroup.position.set(
       -0.56 + Math.sin(elapsed * 1.8) * 0.035,
@@ -336,7 +339,7 @@ export class Player {
     );
     this.wispRing1.rotation.z += dt * 1.6;
     this.wispRing2.rotation.x -= dt * 2.1;
-    if (this.mixer) this.mixer.update(dt);
+    this.anim.update(dt);
   }
 
   applyLookDelta(dx: number, dy: number, sensitivity: number): void {
@@ -402,6 +405,7 @@ export class Player {
     this.hp = Math.max(0, this.hp - amount);
     this.invulnTimer = 0.42;
     this.hurtAnimTimer = 0.25;
+    this.anim.play('React', { fade: 0.06, once: true, restart: true, timeScale: 2.2 });
     this.attackTimer = 0;
     this.attackBuffered = false;
     this.triggerCameraShake(0.22, 0.16);
@@ -453,11 +457,15 @@ export class Player {
     };
 
     if (this.dead) {
-      this.bodyPivot.rotation.x = THREE.MathUtils.lerp(this.bodyPivot.rotation.x, -Math.PI * 0.45, 8 * realDt);
-      this.bodyPivot.position.y = THREE.MathUtils.lerp(this.bodyPivot.position.y, -0.35, 8 * realDt);
+      this.anim.play('Death', { fade: 0.12, once: true, timeScale: 1.4 });
+      this.anim.update(realDt);
       this.syncTransform();
       return hitBox;
     }
+
+    const prevX = this.position.x;
+    const prevZ = this.position.z;
+    const wasGrounded = this.grounded;
 
     // Cooldowns & timers (player actions tick cleanly with realDt when parry slow-mo runs, or dt during hitstop)
     const stepDt = dt;
@@ -545,6 +553,7 @@ export class Player {
         this.grounded = true;
       }
 
+      this.anim.play('Jump', { fade: 0.12, timeScale: 1.1 });
       this.updateProceduralVisuals(stepDt, 0, false);
       this.syncTransform();
       return hitBox;
@@ -557,11 +566,8 @@ export class Player {
       this.attackTimer = 0;
       this.dodgeTimer = 0;
       this.wireStartPos.copy(this.position);
-      if (this.position.z > -26) {
-        this.wireEndPos.set(0, 0, -36.2);
-      } else {
-        this.wireEndPos.set(0, 0, -15.8);
-      }
+      const landZ = this.position.z > -26 ? -36.2 : -15.8;
+      this.wireEndPos.set(0, stage.terrainHeight(0, landZ), landZ);
       this.callbacks.onWireShoot();
       this.syncTransform();
       return hitBox;
@@ -588,6 +594,7 @@ export class Player {
       } else {
         this.facingYaw = this.cameraYaw;
       }
+      this.anim.play('Parry', { fade: 0.1, restart: true });
       this.callbacks.onParryStart();
     }
 
@@ -611,6 +618,7 @@ export class Player {
       } else {
         this.dodgeDir.set(-Math.sin(this.facingYaw), 0, -Math.cos(this.facingYaw));
       }
+      this.anim.play('Dodge', { fade: 0.07, once: true, restart: true, timeScale: 5.48 });
       this.callbacks.onDodge();
     }
 
@@ -663,23 +671,58 @@ export class Player {
         this.staminaRegenDelayTimer = GAME_CONSTANTS.STAMINA_REGEN_DELAY;
       }
       const speed = dashing ? GAME_CONSTANTS.DASH_SPEED : GAME_CONSTANTS.WALK_SPEED;
-      this.position.x += moveWorld.x * speed * stepDt;
-      this.position.z += moveWorld.z * speed * stepDt;
+      const accel = 1 - Math.exp(-stepDt / 0.1); // ~0.1s to full speed
+      this.moveVel.x += (moveWorld.x * speed - this.moveVel.x) * accel;
+      this.moveVel.z += (moveWorld.z * speed - this.moveVel.z) * accel;
+      this.position.x += this.moveVel.x * stepDt;
+      this.position.z += this.moveVel.z * stepDt;
       moveSpeedNorm = dashing ? 1.5 : 1.0;
 
       const targetYaw = Math.atan2(-moveWorld.x, -moveWorld.z);
       this.facingYaw = this.lerpAngle(this.facingYaw, targetYaw, 14 * stepDt);
     }
 
+    if (!hasMove || this.dodgeTimer > 0 || this.attackTimer > 0) {
+      const decel = 1 - Math.exp(-stepDt / 0.08);
+      this.moveVel.x += (0 - this.moveVel.x) * decel;
+      this.moveVel.z += (0 - this.moveVel.z) * decel;
+    }
+
     // Jump
     if (input.jumpPressed && this.grounded && this.dodgeTimer <= 0) {
       this.velocityY = GAME_CONSTANTS.JUMP_SPEED;
       this.grounded = false;
+      this.anim.play('Jump', { fade: 0.08, once: true, restart: true, timeScale: 1.9 });
       this.callbacks.onJump();
     }
 
     // Resolve horizontal stage wall collisions
     stage.resolveHorizontalCollisions(this.position, GAME_CONSTANTS.PLAYER_RADIUS);
+
+    // Slope guard: grounded movement may not climb gradients steeper than
+    // ~55deg (canyon walls are ~81deg). Without this the ground clamp below
+    // snaps the player up any wall. Axis-separated slide keeps wall-running
+    // along the cliff base smooth. Downhill / airborne landing unaffected.
+    if (wasGrounded && this.velocityY <= 0) {
+      const maxGradient = 1.43; // tan(55deg)
+      const prevGround = stage.terrainHeight(prevX, prevZ);
+      const climbable = (x: number, z: number): boolean => {
+        const dist = Math.hypot(x - prevX, z - prevZ);
+        if (dist < 0.0001) return true;
+        return stage.terrainHeight(x, z) - prevGround <= dist * maxGradient + 0.02;
+      };
+      if (!climbable(this.position.x, this.position.z)) {
+        if (climbable(this.position.x, prevZ)) {
+          this.position.z = prevZ;
+        } else if (climbable(prevX, this.position.z)) {
+          this.position.x = prevX;
+        } else {
+          this.position.x = prevX;
+          this.position.z = prevZ;
+        }
+        stage.resolveHorizontalCollisions(this.position, GAME_CONSTANTS.PLAYER_RADIUS);
+      }
+    }
 
     // Vertical gravity & ground clamp
     const groundY = stage.getGroundHeight(this.position.x, this.position.z);
@@ -764,9 +807,20 @@ export class Player {
   }
 
   private startAttack(enemyPos: THREE.Vector3 | null): void {
-    this.attackDuration = this.comboStep === 2 ? 0.48 : 0.36;
-    this.attackWindowStart = 0.08;
-    this.attackWindowEnd = this.attackDuration * 0.65;
+    this.attackDuration = this.comboStep === 2 ? 0.55 : 0.45;
+    const clipName = ['Attack', 'Attack2', 'Attack3'][this.comboStep];
+    const clipDur = [2.3, 1.7, 1.533][this.comboStep];
+    this.anim.play(clipName, { fade: 0.07, once: true, restart: true, timeScale: clipDur / this.attackDuration });
+    // Hit window centered on each clip's measured swing peak (right-arm
+    // angular-velocity peak at clip fraction .37/.45/.41), not on press.
+    const windowFrac: Array<[number, number]> = [
+      [0.26, 0.58],
+      [0.32, 0.64],
+      [0.29, 0.60],
+    ];
+    const [w0, w1] = windowFrac[this.comboStep];
+    this.attackWindowStart = this.attackDuration * w0;
+    this.attackWindowEnd = this.attackDuration * w1;
     this.attackTimer = this.attackDuration;
     this.comboResetTimer = 0.95;
     this.currentAttackHitId += 1;
@@ -797,9 +851,29 @@ export class Player {
   }
 
   private updateProceduralVisuals(dt: number, moveSpeedNorm: number, dashing: boolean): void {
-    if (this.mixer) this.mixer.update(dt);
+    // Animation state selection (one-shots are triggered at input time and
+    // must not be overridden until their timers finish).
+    const busy = this.attackTimer > 0 || this.dodgeTimer > 0 ||
+      this.parryWindowTimer > 0 || this.parryWhiffTimer > 0 || this.hurtAnimTimer > 0;
+    if (!busy && !this.dead) {
+      if (!this.grounded && !this.wireActive) {
+        this.anim.play('Jump', { fade: 0.12, timeScale: 1.2 });
+      } else if (moveSpeedNorm > 0.1) {
+        // Running clip base speed ~5.5 m/s: walk 4.5 -> 0.82, dash 8.0 -> 1.45.
+        this.anim.play('Running', { fade: 0.16, timeScale: dashing ? 1.45 : 0.82 });
+      } else {
+        this.anim.play('Idle', { fade: 0.18 });
+      }
+    }
+    this.anim.update(dt);
 
-    // Floating cyan companion orb at (-0.55, 1.55, 0.12)
+    // Attack3 sword tip dips ~0.2m below ground: lift body during the swing.
+    const liftTarget = this.attackTimer > 0 && this.comboStep === 2 ? 0.16 : 0;
+    this.attackLift = THREE.MathUtils.lerp(this.attackLift, liftTarget, Math.min(1, 14 * dt));
+    this.bodyPivot.position.y = this.attackLift;
+    this.bodyPivot.rotation.set(0, 0, 0);
+
+    // Floating cyan companion orb
     this.wispGroup.position.set(
       -0.55 + Math.sin(this.animTime * 2.2) * 0.035,
       1.55 + Math.sin(this.animTime * 3.1) * 0.055,
@@ -808,7 +882,6 @@ export class Player {
     this.wispRing1.rotation.z += dt * 2.0;
     this.wispRing2.rotation.x -= dt * 2.5;
 
-    // Sharp crescent slash trail fade (0.16s)
     if (this.slashAnimTimer > 0) {
       this.slashAnimTimer = Math.max(0, this.slashAnimTimer - dt);
       const p = this.slashAnimTimer / 0.16;
@@ -816,89 +889,14 @@ export class Player {
       if (this.slashAnimTimer === 0) this.slashArcMesh.visible = false;
     }
 
-    // Parry shield ring fade
+    // Parry shield / cyan deflect flash
     const parryVis = this.parryWindowTimer > 0 || this.parrySuccessFlashTimer > 0;
     this.parryShieldMesh.visible = parryVis;
     if (parryVis) {
-      this.parryShieldMat.opacity = this.parrySuccessFlashTimer > 0 ? 0.95 : 0.72;
-      const sc = this.parrySuccessFlashTimer > 0 ? 1.45 : 1.0;
+      this.parryShieldMat.opacity = this.parrySuccessFlashTimer > 0 ? 0.95 : 0.6;
+      const sc = this.parrySuccessFlashTimer > 0 ? 1.5 : 1.0;
       this.parryShieldMesh.scale.setScalar(sc);
       this.parryShieldMesh.rotation.z += dt * 4.5;
-    }
-
-    // Procedural body & weapon motion
-    let targetBodyY = 0;
-    let targetPitch = 0;
-    let targetRoll = 0;
-    let targetBodyYaw = 0;
-
-    let swordPos = this.swordDefaultPos.clone();
-    let swordRot = this.swordDefaultRot.clone();
-
-    if (this.wireActive) {
-      targetPitch = -0.35;
-      swordRot.set(-0.2, 0.2, -0.35);
-    } else if (this.dodgeTimer > 0) {
-      targetPitch = -0.32;
-      targetBodyY = -0.08;
-      swordRot.set(-0.15, 0.25, -0.4);
-    } else if (this.parryWindowTimer > 0 || this.parrySuccessFlashTimer > 0) {
-      // Diagonal chest parry guard
-      targetBodyYaw = 0.22;
-      swordPos.set(0.1, 1.15, -0.38);
-      swordRot.set(0.1, 0.35, 1.15);
-    } else if (this.attackTimer > 0) {
-      const t = 1 - this.attackTimer / this.attackDuration;
-      const swing = Math.sin(Math.min(1, t * 1.25) * Math.PI);
-      if (this.comboStep === 0) {
-        targetBodyYaw = THREE.MathUtils.lerp(-0.68, 0.72, t);
-        targetPitch = -0.22 * swing;
-        targetRoll = -0.1 * swing;
-        swordPos.set(0.36 - t * 0.56, 1.1, -0.36 - swing * 0.2);
-        swordRot.set(-0.45, THREE.MathUtils.lerp(-1.1, 1.25, t), 0.85);
-      } else if (this.comboStep === 1) {
-        targetBodyYaw = THREE.MathUtils.lerp(0.68, -0.72, t);
-        targetPitch = -0.22 * swing;
-        targetRoll = 0.1 * swing;
-        swordPos.set(-0.18 + t * 0.62, 1.12, -0.38 - swing * 0.2);
-        swordRot.set(-0.45, THREE.MathUtils.lerp(1.15, -1.15, t), -0.85);
-      } else {
-        targetBodyYaw = THREE.MathUtils.lerp(-0.82, 0.88, t);
-        targetPitch = -0.3 * swing;
-        swordPos.set(0.32 - t * 0.5, 1.2 - t * 0.26, -0.42);
-        swordRot.set(-0.65, THREE.MathUtils.lerp(-1.3, 1.35, t), 0.52);
-      }
-    } else if (this.hurtAnimTimer > 0) {
-      targetPitch = 0.26;
-      targetRoll = -0.14;
-    } else if (!this.grounded) {
-      targetPitch = -0.1;
-      swordRot.set(-0.1, 0.08, -0.12);
-    } else if (moveSpeedNorm > 0.1) {
-      const freq = dashing ? 14 : 10.5;
-      const bob = Math.abs(Math.sin(this.animTime * freq)) * (dashing ? 0.12 : 0.08);
-      const sway = Math.sin(this.animTime * freq * 0.5);
-      targetBodyY = bob;
-      targetPitch = dashing ? -0.24 : -0.14;
-      targetRoll = sway * 0.075;
-      swordRot.x = 0.12 + sway * 0.18;
-      swordRot.z = sway * 0.1;
-    } else {
-      // Idle breathing
-      targetBodyY = Math.sin(this.animTime * 2.2) * 0.025;
-    }
-
-    const lerpRate = Math.min(1, 18 * dt);
-    this.bodyPivot.position.y = THREE.MathUtils.lerp(this.bodyPivot.position.y, targetBodyY, lerpRate);
-    this.bodyPivot.rotation.x = THREE.MathUtils.lerp(this.bodyPivot.rotation.x, targetPitch, lerpRate);
-    this.bodyPivot.rotation.z = THREE.MathUtils.lerp(this.bodyPivot.rotation.z, targetRoll, lerpRate);
-    this.bodyPivot.rotation.y = THREE.MathUtils.lerp(this.bodyPivot.rotation.y, targetBodyYaw, lerpRate);
-
-    if (this.weaponAnchor) {
-      this.weaponAnchor.position.lerp(swordPos, lerpRate);
-      this.weaponAnchor.rotation.x = THREE.MathUtils.lerp(this.weaponAnchor.rotation.x, swordRot.x, lerpRate);
-      this.weaponAnchor.rotation.y = THREE.MathUtils.lerp(this.weaponAnchor.rotation.y, swordRot.y, lerpRate);
-      this.weaponAnchor.rotation.z = THREE.MathUtils.lerp(this.weaponAnchor.rotation.z, swordRot.z, lerpRate);
     }
   }
 
@@ -914,6 +912,7 @@ export class Player {
   }
 
   dispose(): void {
+    this.anim.dispose();
     for (const g of this.ownedGeos) g.dispose();
     for (const m of this.ownedMats) m.dispose();
   }

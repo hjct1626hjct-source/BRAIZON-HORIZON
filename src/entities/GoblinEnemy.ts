@@ -3,6 +3,7 @@ import { GAME_CONSTANTS } from '../types/game';
 import { LoadedCharacterAsset } from '../world/ModelLoader';
 import { Step1Stage } from '../world/Step1Stage';
 import { Player, PlayerAttackHitbox } from './Player';
+import { AnimController } from './AnimController';
 
 export type GoblinState =
   | 'PATROL'
@@ -23,7 +24,8 @@ export interface GoblinCallbacks {
 export class GoblinEnemy {
   readonly group: THREE.Group;
   private bodyPivot: THREE.Group;
-  private mixer: THREE.AnimationMixer | null = null;
+  private anim: AnimController;
+  private club: THREE.Object3D | undefined;
 
   readonly spawnPos = new THREE.Vector3(...GAME_CONSTANTS.GOBLIN_SPAWN_POS);
   readonly position = new THREE.Vector3(...GAME_CONSTANTS.GOBLIN_SPAWN_POS);
@@ -57,11 +59,9 @@ export class GoblinEnemy {
     this.group = asset.root;
     this.bodyPivot = asset.bodyPivot;
 
-    if (asset.clips.length > 0) {
-      this.mixer = new THREE.AnimationMixer(this.group);
-      const action = this.mixer.clipAction(asset.clips[0]);
-      action.play();
-    }
+    this.club = asset.club;
+    this.anim = new AnimController(this.group, asset.clips);
+    this.anim.play('Idle', { fade: 0 });
 
     // Soft radial-gradient ground contact shadow
     const blobGeo = new THREE.PlaneGeometry(1.25, 1.25);
@@ -155,6 +155,8 @@ export class GoblinEnemy {
     this.hurtFlashTimer = 0;
     this.deathDoneNotified = false;
     this.group.visible = true;
+    if (this.club) this.club.visible = true;
+    this.anim.play('Idle', { fade: 0.1, restart: true });
     this.bodyPivot.position.set(0, 0, 0);
     this.bodyPivot.rotation.set(0, 0, 0);
     this.telegraphClubGlow.visible = false;
@@ -180,7 +182,7 @@ export class GoblinEnemy {
     camera: THREE.Camera,
   ): void {
     this.animTime += dt;
-    if (this.mixer) this.mixer.update(dt);
+    this.anim.update(dt);
     if (this.hurtFlashTimer > 0) this.hurtFlashTimer = Math.max(0, this.hurtFlashTimer - dt);
 
     // Check incoming player sword hit
@@ -203,6 +205,7 @@ export class GoblinEnemy {
           : playerHitbox.damage;
         this.hp = Math.max(0, this.hp - dmg);
         this.hurtFlashTimer = 0.22;
+        if (this.hp > 0) this.anim.play('React', { fade: 0.06, once: true, restart: true, timeScale: 2.4 });
 
         // Slight knockback
         const pushDir = this.position.clone().sub(player.position);
@@ -274,6 +277,10 @@ export class GoblinEnemy {
         } else {
           this.state = 'TELEGRAPH';
           this.stateTimer = GAME_CONSTANTS.GOBLIN_TELEGRAPH_SEC;
+          // Club swing peak is at clip fraction ~0.37 (measured right-arm
+          // angular velocity); scale so the peak lands exactly when the
+          // telegraph ends and the hit check runs.
+          this.anim.play('Attack', { fade: 0.08, once: true, restart: true, timeScale: 2.3 / (GAME_CONSTANTS.GOBLIN_TELEGRAPH_SEC / 0.37) });
           this.callbacks.onTelegraphStart();
         }
         break;
@@ -303,9 +310,6 @@ export class GoblinEnemy {
           this.telegraphRing.visible = false;
         }
 
-        // Wind-up posture
-        this.bodyPivot.rotation.x = THREE.MathUtils.lerp(this.bodyPivot.rotation.x, 0.28, 12 * dt);
-        this.bodyPivot.rotation.z = THREE.MathUtils.lerp(this.bodyPivot.rotation.z, -0.18, 12 * dt);
 
         if (this.stateTimer <= 0) {
           this.state = 'ATTACK';
@@ -321,8 +325,6 @@ export class GoblinEnemy {
         const fwd = new THREE.Vector3(-Math.sin(this.facingYaw), 0, -Math.cos(this.facingYaw));
         this.position.x += fwd.x * 2.5 * dt;
         this.position.z += fwd.z * 2.5 * dt;
-        this.bodyPivot.rotation.x = -0.38;
-        this.bodyPivot.rotation.z = 0.22;
 
         if (!this.attackDealtHit) {
           const checkVec = player.position.clone().sub(this.position);
@@ -356,8 +358,6 @@ export class GoblinEnemy {
 
       case 'RECOVER': {
         this.stateTimer -= dt;
-        this.bodyPivot.rotation.x = THREE.MathUtils.lerp(this.bodyPivot.rotation.x, 0, 8 * dt);
-        this.bodyPivot.rotation.z = THREE.MathUtils.lerp(this.bodyPivot.rotation.z, 0, 8 * dt);
         if (this.stateTimer <= 0) {
           this.state = playerInArena ? 'CHASE' : 'PATROL';
         }
@@ -368,8 +368,7 @@ export class GoblinEnemy {
         this.stateTimer -= dt;
         this.staggerStarsGroup.visible = true;
         this.staggerStarsGroup.rotation.y += dt * 4.5;
-        this.bodyPivot.rotation.x = 0.24;
-        this.bodyPivot.rotation.z = Math.sin(this.animTime * 14) * 0.14;
+        this.anim.play('React', { fade: 0.1, timeScale: 0.35 });
         if (this.stateTimer <= 0) {
           this.state = 'CHASE';
         }
@@ -378,9 +377,7 @@ export class GoblinEnemy {
 
       case 'DEAD': {
         this.stateTimer += dt;
-        const p = Math.min(1, this.stateTimer / 0.8);
-        this.bodyPivot.rotation.x = THREE.MathUtils.lerp(0, Math.PI * 0.48, p);
-        this.bodyPivot.position.y = THREE.MathUtils.lerp(0, -0.25, p);
+        const p = Math.min(1, this.stateTimer / 1.1);
         if (p >= 1 && !this.deathDoneNotified) {
           this.deathDoneNotified = true;
           this.callbacks.onDefeated();
@@ -412,31 +409,27 @@ export class GoblinEnemy {
       }
     }
 
-    // Procedural walk / idle / hurt flinch visuals
-    if (this.state === 'PATROL' || this.state === 'CHASE' || this.state === 'RECOVER') {
-      const bob =
-        movingSpeed > 0.1
-          ? Math.abs(Math.sin(this.animTime * 10.5)) * 0.095
-          : Math.sin(this.animTime * 2.5) * 0.025;
-      const hurtTilt = this.hurtFlashTimer > 0 ? 0.25 : 0;
-      this.bodyPivot.position.y = bob;
-      this.bodyPivot.rotation.x = THREE.MathUtils.lerp(
-        this.bodyPivot.rotation.x,
-        (movingSpeed > 0.1 ? -0.15 : 0) + hurtTilt,
-        12 * dt,
-      );
-      this.bodyPivot.rotation.z = THREE.MathUtils.lerp(
-        this.bodyPivot.rotation.z,
-        movingSpeed > 0.1 ? Math.sin(this.animTime * 5.25) * 0.09 : 0,
-        12 * dt,
-      );
+    // Locomotion animation (Running base ~3.4 m/s)
+    if (this.state === 'PATROL' || this.state === 'CHASE') {
+      if (movingSpeed > 0.1) {
+        this.anim.play('Running', { fade: 0.16, timeScale: Math.max(0.5, movingSpeed / 3.4) });
+      } else {
+        this.anim.play('Idle', { fade: 0.18 });
+      }
+    } else if (this.state === 'RECOVER' && this.stateTimer <= 0.2) {
+      this.anim.play('Idle', { fade: 0.2 });
     }
+    this.position.y = stage.terrainHeight(this.position.x, this.position.z);
+    this.bodyPivot.position.y = 0;
+    this.bodyPivot.rotation.set(0, 0, 0);
 
     this.syncTransform();
   }
 
   private enterDead(): void {
     this.state = 'DEAD';
+    if (this.club) this.club.visible = false;
+    this.anim.play('Death', { fade: 0.1, once: true, restart: true, timeScale: 1.6 });
     this.stateTimer = 0;
     this.telegraphClubGlow.visible = false;
     this.telegraphRing.visible = false;
@@ -455,6 +448,7 @@ export class GoblinEnemy {
   }
 
   dispose(): void {
+    this.anim.dispose();
     for (const g of this.ownedGeos) g.dispose();
     for (const m of this.ownedMats) m.dispose();
   }
